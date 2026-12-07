@@ -122,7 +122,7 @@ test('IAP verifier requires correct email and cryptographically verified token',
     }
   };
   const verifier = createIapVerifier({
-    audience: '/projects/235108293761/locations/asia-northeast1/services/toreca-vault-ui-staging',
+    audience: '/projects/123456789012/locations/asia-northeast1/services/toreca-vault-ui-staging',
     allowedEmails: 'User@Example.com',
     oauthClient
   });
@@ -220,7 +220,7 @@ test('handover links point to the live private Google Doc and validate document 
   assert.doesNotMatch(absent, /id="handover"/);
 });
 test('handover links require the same verified IAP identity as the dashboard', async () => {
-  const docId = '1oXxw0pm8YoTCRMwQI16TiITDrtBBE9Gy-54kj90qlz0';
+  const docId = 'synthetic-handover-document-id-123456';
   const server = createDashboardServer({
     store: { async read() { return CURRENT; } },
     verifyIap: async request => request.headers['x-goog-iap-jwt-assertion'] === 'accepted',
