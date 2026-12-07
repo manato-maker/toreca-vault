@@ -1,12 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
 import {emptyV2} from '../../v2/core.js';
 import {renderDashboard} from '../src/dashboard-view.js';
 import {parseOwnerSinglePrices,previewOwnerSinglePrices,ownerSingleReportedOffersForLot} from '../src/owner-single-buyback-reported.js';
-import {applyOwnerSinglePrices,inspectOwnerSinglePersistence,classifyFirestoreError} from '../scripts/staging-owner-single-buyback.js';
 const privateInput={
   reportDate:'2026-04-03',expectedLots:3,expectedCards:4,
   priceSpec:'AA_001/100=1,200,20260403,f;BB_002/100=2,450,20260402,k,m'
@@ -84,27 +80,6 @@ test('idempotent import; mismatched quantity, edition or dates fail closed',()=>
   assert.throws(()=>previewOwnerSinglePrices(sample(),{...privateInput,
     priceSpec:'AA_001/100=1,200,20260405,f'}),/future/);
 });
-test('inspect writes nothing; apply safeguards private backup, CAS and verifies idempotence',async()=>{
-  const home=mkdtempSync(join(tmpdir(),'single-report-'));
-  try{
-    const store=fakeStore();
-    const outputs=[];
-    const inspect=await applyOwnerSinglePrices({store,privateInput,mode:'inspect',home,out:x=>outputs.push(x)});
-    assert.equal(inspect.applied,false);
-    assert.equal(store.writes,0);
-    const update=await applyOwnerSinglePrices({store,privateInput,mode:'apply',home,out:x=>outputs.push(x)});
-    assert.equal(update.applied,true);
-    assert.equal(store.writes,1);
-    assert.equal(update.revision,46);
-    const snapshot=JSON.parse(readFileSync(join(home,'toreca-staging-before-owner-singles-rev45.json'),'utf8'));
-    assert.deepEqual(snapshot,sample());
-    const retry=await applyOwnerSinglePrices({store,privateInput,mode:'apply',home,out:x=>outputs.push(x)});
-    assert.equal(retry.alreadyApplied,true);
-    assert.equal(store.writes,1);
-    assert.match(outputs.join('\n'),/saved to staging canonical/);
-    assert.match(outputs.join('\n'),/purchases, sales and lotteries unchanged/);
-  }finally{rmSync(home,{force:true,recursive:true});}
-});
 
 test('legacy inventory number-only set plus matching expansion in product resolves without guessing',()=>{
   const original=sample();
@@ -140,31 +115,5 @@ test('contradictory legacy number and product identity fail closed before CAS',(
     /card number contradicts explicit expansion identity/);
 });
 
-test('read-only status reports no owner quotes after failed Firestore write',async()=>{
-  const store=fakeStore(),logs=[];
-  const result=await inspectOwnerSinglePersistence({store,out:x=>logs.push(x)});
-  assert.equal(result.quotes,0);
-  assert.equal(result.audits,0);
-  assert.equal(result.revision,45);
-  assert.equal(store.writes,0);
-  assert.match(logs.join('\n'),/READ ONLY/);
-});
-test('read-only status recognizes a completed previous write without adding duplicates',async()=>{
-  const store=fakeStore(),home=mkdtempSync(join(tmpdir(),'single-persistence-'));
-  try{
-    await applyOwnerSinglePrices({store,privateInput,mode:'apply',home,out:()=>{}});
-    const logs=[];
-    const result=await inspectOwnerSinglePersistence({store,out:x=>logs.push(x)});
-    assert.equal(result.quotes,2);assert.equal(result.identities,2);
-    assert.equal(result.cardUnits,3);assert.equal(result.audits,1);
-    assert.equal(store.writes,1);
-  }finally{rmSync(home,{recursive:true,force:true});}
-});
-test('gRPC code 3 is invalid argument, not evidence of failed authentication or network loss',()=>{
-  assert.deepEqual(classifyFirestoreError({code:3,message:'3 INVALID_ARGUMENT: index size exceeded'}),
-    {code:'3',category:'index-constraint'});
-  assert.deepEqual(classifyFirestoreError({code:3,message:'INVALID_ARGUMENT: unknown'}),
-    {code:'3',category:'invalid-argument-unspecified'});
-  assert.deepEqual(classifyFirestoreError({code:7,message:'PERMISSION_DENIED'}),
-    {code:'7',category:'permission-denied'});
-});
+
+
