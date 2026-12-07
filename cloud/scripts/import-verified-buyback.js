@@ -14,14 +14,14 @@ import { readFile } from 'node:fs/promises';
 import { createFirestoreStore } from '../src/firestore-store.js';
 import { commitVerifiedBuybackImport } from '../src/verified-buyback-import.js';
 
-const EXPECTED_PROJECT = 'project-8ff0bbc4-675d-4596-a8a';
+const EXPECTED_PROJECT = process.env.TV2_STAGING_PROJECT_ID || '';
 const EXPECTED_DOC = 'torecaVaultStaging/canonical';
 
 async function main([mode, input, rev]) {
   if (!['preview','apply'].includes(mode) || !input || !/^\d+$/.test(rev || '')) {
     throw new Error('Usage: import-verified-buyback.js preview|apply <private-json-file> <expected-revision>');
   }
-  if (process.env.GOOGLE_CLOUD_PROJECT !== EXPECTED_PROJECT
+  if (!EXPECTED_PROJECT || process.env.GOOGLE_CLOUD_PROJECT !== EXPECTED_PROJECT
     || process.env.TV2_FIRESTORE_DOCUMENT !== EXPECTED_DOC) {
     throw new Error('BLOCKED: only the dedicated staging canonical is permitted');
   }
