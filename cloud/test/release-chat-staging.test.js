@@ -15,7 +15,7 @@ test('guarded staging release script is valid bash without running cloud command
 
 test('staging release never sets env vars, deploys at zero traffic and requires approval to promote', () => {
   for (const marker of [
-    'project-8ff0bbc4-675d-4596-a8a', '235108293761',
+    'TV2_STAGING_PROJECT_ID', 'TV2_STAGING_PROJECT_NUMBER',
     'toreca-vault-staging', 'torecaVaultStaging/canonical',
     'a191bc306fcfb2898af83fd66f72808f9f1a4b553805319cbf62e80fb29565ad',
     '--no-traffic', '--tag=chat-candidate', '--min-instances=0',
