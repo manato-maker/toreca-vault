@@ -9,23 +9,32 @@ on:
     paths:
       - 'automation/**'
       - '.github/workflows/apps-script-deploy.yml'
+permissions:
+  contents: read
+
 jobs:
   test:
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: '20' }
       - run: node --test test/*.test.js
   deploy:
+    if: >-
+      github.repository == 'manato-maker/toreca-vault' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'manato-maker'
+    timeout-minutes: 15
     needs: test
     runs-on: ubuntu-latest
     environment: v2-apps-script
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: '20' }
-      - run: npm install --no-save @google/clasp
+      - run: npm install --ignore-scripts --no-audit --no-fund --no-save @google/clasp@3.4.1
       - name: Configure clasp
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
@@ -34,6 +43,7 @@ jobs:
           test -n "$CLASPRC_JSON"
           test -n "$TV2_SCRIPT_ID"
           printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          chmod 600 ~/.clasprc.json
           printf '{"scriptId":"%s","rootDir":".apps-script-automation"}' "$TV2_SCRIPT_ID" > .clasp.json
       - name: Build canonical Apps Script project
         run: |

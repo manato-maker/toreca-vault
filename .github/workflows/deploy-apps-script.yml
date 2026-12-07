@@ -16,14 +16,19 @@ concurrency:
 
 jobs:
   verify-and-push:
+    if: >-
+      github.repository == 'manato-maker/toreca-vault' &&
+      github.ref == 'refs/heads/vault-v2-prep' &&
+      github.actor == 'manato-maker'
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     environment: v2-apps-script
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm install --ignore-scripts --no-audit --no-fund --no-save @google/clasp@3.4.1
       - run: npm run check
       - run: npm test
       - name: Configure clasp credentials
@@ -34,12 +39,13 @@ jobs:
           test -n "$CLASPRC_JSON"
           test -n "$TV2_SCRIPT_ID"
           printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          chmod 600 ~/.clasprc.json
           printf '{"scriptId":"%s","rootDir":".apps-script-v2"}\n' "$TV2_SCRIPT_ID" > .clasp.json
       - name: Pull current remote project first
         run: |
           rm -rf .apps-script-v2
           mkdir .apps-script-v2
-          npx --yes @google/clasp@3.4.1 pull
+          npx clasp pull
           test -f .apps-script-v2/appsscript.json
           test -f .apps-script-v2/コード.js
           cp .apps-script-v2/appsscript.json /tmp/tv2-appsscript.before.json
@@ -52,13 +58,13 @@ jobs:
           cmp -s /tmp/tv2-appsscript.before.json .apps-script-v2/appsscript.json
           cmp -s /tmp/tv2-code.before.js .apps-script-v2/コード.js
       - name: Push while preserving remote API and manifest
-        run: npx --yes @google/clasp@3.4.1 push --force
+        run: npx clasp push --force
       - name: Verify remote project after push
         run: |
           rm -rf .apps-script-v2-verify
           mv .apps-script-v2 .apps-script-v2-verify
           mkdir .apps-script-v2
-          npx --yes @google/clasp@3.4.1 pull
+          npx clasp pull
           cmp -s /tmp/tv2-appsscript.before.json .apps-script-v2/appsscript.json
           cmp -s /tmp/tv2-code.before.js .apps-script-v2/コード.js
           cmp -s v2/apps-script/Automation.gs .apps-script-v2/Automation.js

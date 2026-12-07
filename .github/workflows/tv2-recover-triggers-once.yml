@@ -1,8 +1,5 @@
 name: Restore V2 command queue triggers once
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/tv2-recover-triggers-once.yml']
   workflow_dispatch:
 
 permissions:
@@ -14,14 +11,19 @@ concurrency:
 
 jobs:
   restore:
+    if: >-
+      github.repository == 'manato-maker/toreca-vault' &&
+      github.actor == 'manato-maker' &&
+      github.ref == 'refs/heads/main'
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     environment: v2-apps-script
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-      - run: npm install --no-save @google/clasp
+      - run: npm install --ignore-scripts --no-audit --no-fund --no-save @google/clasp@3.4.1
       - name: Configure existing credentials
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
