@@ -1,27 +1,68 @@
 name: Run V2 automation once
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/run-tv2-now-once.yml'
+  workflow_dispatch:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: tv2-automation-once
+  cancel-in-progress: false
+
 jobs:
   run:
+    if: >-
+      github.repository == 'manato-maker/toreca-vault' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'manato-maker' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'issues' &&
+         github.event.issue.title == '[Toreca Vault] Run V2 automation once' &&
+         github.event.issue.user.login == 'manato-maker'))
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: v2-apps-script
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
-      - run: npm install --no-save @google/clasp
+          node-version: '22'
+      - name: Install pinned clasp without lifecycle scripts
+        run: npm install --ignore-scripts --no-audit --no-fund --no-save @google/clasp@3.4.1
       - name: Configure clasp
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
           TV2_SCRIPT_ID: ${{ secrets.TV2_SCRIPT_ID }}
+        shell: bash
         run: |
+          set -euo pipefail
           test -n "$CLASPRC_JSON"
           test -n "$TV2_SCRIPT_ID"
           printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          chmod 600 ~/.clasprc.json
           printf '{"scriptId":"%s"}' "$TV2_SCRIPT_ID" > .clasp.json
-      - name: Run canonical automation now
-        run: npx clasp run runTv2Automation
+      - name: Run canonical automation and suppress private response
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(mktemp)"
+          trap 'rm -f "$output" ~/.clasprc.json .clasp.json' EXIT
+          if ! npx clasp run runTv2Automation --nondev --json >"$output" 2>&1; then
+            echo "V2 automation failed; response details suppressed."
+            exit 1
+          fi
+          if ! grep -Eq '"ok"[[:space:]]*:[[:space:]]*true' "$output"; then
+            echo "V2 automation did not confirm success; response details suppressed."
+            exit 1
+          fi
+          echo "V2 automation returned ok:true; private result suppressed."
+      - name: Close the owner command issue
+        if: ${{ github.event_name == 'issues' && success() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          GH_REPO: ${{ github.repository }}
+        run: gh issue close "$ISSUE_NUMBER" --reason completed
