@@ -4,8 +4,8 @@
 set -euo pipefail
 MODE=check
 if [[ "$#" -gt 0 ]]; then MODE="$1"; fi
-PROJECT="project-8ff0bbc4-675d-4596-a8a"
-NUMBER="235108293761"
+PROJECT="${TV2_STAGING_PROJECT_ID:?Set TV2_STAGING_PROJECT_ID in your private Cloud Shell environment}"
+NUMBER="${TV2_STAGING_PROJECT_NUMBER:?Set TV2_STAGING_PROJECT_NUMBER in your private Cloud Shell environment}"
 REGION="asia-northeast1"
 SERVICE="toreca-vault-staging"
 BRANCH="build/cloudrun-firestore-foundation-20261103"
