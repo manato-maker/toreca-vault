@@ -50,11 +50,27 @@ jobs:
           if output="$(npx clasp run "$function" --nondev --json 2>&1)"; then
             :
           else
-            echo "Apps Script market refresh failed; response suppressed."
+            category=unknown
+            if printf '%s' "$output" | grep -Eiq 'not_authorized|authorization|required.*permission|permission_denied|caller does not have permission'; then
+              category=authorization
+            elif printf '%s' "$output" | grep -Eiq 'unable to run script function|function.*not found|script function.*not found'; then
+              category=function_not_found
+            elif printf '%s' "$output" | grep -Eiq 'not an API executable|Apps Script API.*disabled|script.*not enabled'; then
+              category=project_api_setup
+            fi
+            echo "Apps Script market refresh failed; category=$category; response suppressed."
             exit 1
           fi
           if ! printf '%s' "$output" | grep -Eiq '"ok"[[:space:]]*:[[:space:]]*true'; then
-            echo "V2 market refresh did not confirm success; response suppressed."
+            category=unknown
+            if printf '%s' "$output" | grep -Eiq 'not_authorized|authorization|required.*permission|permission_denied|caller does not have permission'; then
+              category=authorization
+            elif printf '%s' "$output" | grep -Eiq 'unable to run script function|function.*not found|script function.*not found'; then
+              category=function_not_found
+            elif printf '%s' "$output" | grep -Eiq 'not an API executable|Apps Script API.*disabled|script.*not enabled'; then
+              category=project_api_setup
+            fi
+            echo "V2 market refresh did not confirm success; category=$category; response suppressed."
             exit 1
           fi
           echo "V2 market refresh succeeded; private result suppressed."
