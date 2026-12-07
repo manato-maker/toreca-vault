@@ -72,15 +72,6 @@ export function getDueJobs(now, { completedJobKeys = new Set(), scheduledAt = no
     });
   }
 
-  // First quarter-hour tick at 13:30. A durable success key keeps later
-  // dispatcher ticks from repeating the daily market update.
-  if (hour > 13 || (hour === 13 && minute >= 30)) {
-    const jobKey = `market-refresh:${date}`;
-    if (!completedJobKeys.has(jobKey)) {
-      due.push({ kind: 'market-refresh', jobKey, scheduledAt: `${date}T13:30+09:00` });
-    }
-  }
-
   // Daily create-once canonical backup. Any later quarter-hour tick catches
   // up a missed 02:00 slot using the same daily key until the ledger completes.
   if (hour >= 2 && QUARTER_HOUR_MINUTES.has(minute)) {
