@@ -1,9 +1,6 @@
 name: V2 market quote refresh
 
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/tv2-market-refresh.yml']
   workflow_dispatch:
   schedule:
     # GitHub schedules are UTC: 04:30 UTC is 13:30 JST.
@@ -13,17 +10,24 @@ on:
     types: [completed]
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   refresh:
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    if: >-
+      github.repository == 'manato-maker/toreca-vault' &&
+      (github.event_name != 'workflow_dispatch' ||
+        (github.actor == 'manato-maker' && github.ref == 'refs/heads/main')) &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     environment: v2-apps-script
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      - run: npm install --no-save @google/clasp
+      - run: npm install --ignore-scripts --no-audit --no-fund --no-save @google/clasp@3.4.1
       - name: Configure clasp
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
@@ -32,24 +36,20 @@ jobs:
           test -n "$CLASPRC_JSON"
           test -n "$TV2_SCRIPT_ID"
           printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          chmod 600 ~/.clasprc.json
           printf '{"scriptId":"%s"}' "$TV2_SCRIPT_ID" > .clasp.json
       - name: Run only the V2 market refresh
         shell: bash
         run: |
-          if [ "$GITHUB_EVENT_NAME" = "workflow_run" ] || [ "$GITHUB_EVENT_NAME" = "push" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then
             function=runTv2MarketRefreshNowOnce
           else
             function=runTv2MarketScheduledOnce
           fi
-          set +e
-          output="$(npx clasp run "$function" --nondev --json 2>&1)"
-          status=$?
-          set -e
-          if [ "$status" -ne 0 ]; then
-            echo "Apps Script market refresh failed; response suppressed to protect private data."
-            exit "$status"
-          fi
-          if ! printf '%s' "$output" | grep -Eiq '\"ok\"[[:space:]]*:[[:space:]]*true'; then
+          set -euo pipefail
+          if output="$(npx clasp run "$function" --nondev --json 2>&1)"; then
+            :
+          else
             category=unknown
             if printf '%s' "$output" | grep -Eiq 'not_authorized|authorization|required.*permission|permission_denied|caller does not have permission'; then
               category=authorization
@@ -58,8 +58,19 @@ jobs:
             elif printf '%s' "$output" | grep -Eiq 'not an API executable|Apps Script API.*disabled|script.*not enabled'; then
               category=project_api_setup
             fi
-            echo "V2 market refresh did not return a successful canonical read-back (category=$category)."
+            echo "Apps Script market refresh failed; category=$category; response suppressed."
             exit 1
           fi
-          printf '%s\n' "$output"
-          echo "V2 market refresh completed; canonical read-back summary is shown above."
+          if ! printf '%s' "$output" | grep -Eiq '"ok"[[:space:]]*:[[:space:]]*true'; then
+            category=unknown
+            if printf '%s' "$output" | grep -Eiq 'not_authorized|authorization|required.*permission|permission_denied|caller does not have permission'; then
+              category=authorization
+            elif printf '%s' "$output" | grep -Eiq 'unable to run script function|function.*not found|script function.*not found'; then
+              category=function_not_found
+            elif printf '%s' "$output" | grep -Eiq 'not an API executable|Apps Script API.*disabled|script.*not enabled'; then
+              category=project_api_setup
+            fi
+            echo "V2 market refresh did not confirm success; category=$category; response suppressed."
+            exit 1
+          fi
+          echo "V2 market refresh succeeded; private result suppressed."
