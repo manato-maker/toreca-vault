@@ -4,7 +4,7 @@ This repository is public source code. Keep it free of owner-specific purchase, 
 
 ## Project boundary
 
-Toreca Vault is being developed as a private, owner-operated inventory and transaction tracker. The new Cloud Run and Firestore path is staging-only until the release checks and a real, authenticated end-to-end readback pass. An intake or queue receipt alone does not mean a record reached the canonical state.
+Toreca Vault is being developed as a private, owner-operated inventory and transaction tracker. The new Cloud Run and Firestore path is staging-only until the release checks and a real, authenticated end-to-end readback pass. A successful intake/queue response alone does not mean a record reached the canonical state.
 
 ## Safe development rules
 
@@ -16,4 +16,8 @@ Toreca Vault is being developed as a private, owner-operated inventory and trans
 - Keep staging workers and writes disabled until the release runbook gates pass.
 - Do not publish raw request bodies, email content, sheet rows, access tokens, or exception dumps in logs.
 
-The detailed owner handoff is maintained outside this public repository.
+## Current verification status
+
+The staging intake implementation is not yet verified as a complete live path from a normal chat report through the private intake, queue, canonical readback, and dashboard. Treat any item without a verified canonical readback as pending or under review.
+
+The detailed operational handoff contains private owner data and is intentionally maintained outside this public repository.
