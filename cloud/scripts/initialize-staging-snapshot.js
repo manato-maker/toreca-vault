@@ -3,7 +3,7 @@ import { Firestore } from '@google-cloud/firestore';
 import { createFirestoreStore } from '../src/firestore-store.js';
 import { inspectV2Snapshot } from '../src/migration-report.js';
 
-const TARGET_PROJECT = 'project-8ff0bbc4-675d-4596-a8a';
+const TARGET_PROJECT = process.env.TV2_STAGING_PROJECT_ID || '';
 const TARGET_DOCUMENT = 'torecaVaultStaging/canonical';
 const [filePath, expectedRevisionArg] = process.argv.slice(2);
 
@@ -13,8 +13,8 @@ function fail(message) {
 }
 
 if (!filePath || !/^\d+$/.test(String(expectedRevisionArg || ''))) {
-  fail('Usage: GOOGLE_CLOUD_PROJECT=project-8ff0bbc4-675d-4596-a8a node cloud/scripts/initialize-staging-snapshot.js <schema-v2-export.json> <expected-revision>');
-} else if (process.env.GOOGLE_CLOUD_PROJECT !== TARGET_PROJECT) {
+  fail('Usage: GOOGLE_CLOUD_PROJECT=$TV2_STAGING_PROJECT_ID node cloud/scripts/initialize-staging-snapshot.js <schema-v2-export.json> <expected-revision>');
+} else if (!TARGET_PROJECT || process.env.GOOGLE_CLOUD_PROJECT !== TARGET_PROJECT) {
   fail('Refusing import: GOOGLE_CLOUD_PROJECT must be the dedicated staging project.');
 } else {
   try {
