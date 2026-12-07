@@ -25,9 +25,10 @@ async function sheetsGet(client, path, spreadsheetId) {
 }
 
 export async function preflight({
+  projectId = PROJECT,
   createStore = async () => {
     const { Firestore } = await import('@google-cloud/firestore');
-    return createFirestoreStore(new Firestore({ projectId: PROJECT }), DOCUMENT);
+    return createFirestoreStore(new Firestore({ projectId }), DOCUMENT);
   },
   createClient = async () => {
     const { GoogleAuth } = await import('google-auth-library');
@@ -39,7 +40,7 @@ export async function preflight({
   spreadsheetId = process.env.TV2_NEW_APP_INTAKE_SPREADSHEET_ID || '',
   output = console.log
 } = {}) {
-  if (!PROJECT) throw new Error('staging project ID must be configured in the private environment');
+  if (!projectId) throw new Error('staging project ID must be configured in the private environment');
   if (!/^[A-Za-z0-9_-]{20,200}$/.test(spreadsheetId)) {
     throw new Error('dedicated intake spreadsheet ID must be supplied securely through the environment');
   }
