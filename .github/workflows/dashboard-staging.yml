@@ -1,0 +1,50 @@
+name: Dashboard staging release
+on:
+  push:
+    branches: [fix/staging-dashboard-history-calendar-20261115]
+    paths:
+      - '.github/workflows/dashboard-staging.yml'
+      - 'cloud/src/**'
+      - 'cloud/test/dashboard.test.js'
+      - 'cloud/scripts/update-dashboard-staging.sh'
+      - 'cloud/Dockerfile.dashboard'
+      - 'cloud/package*.json'
+      - 'v2/core.js'
+
+permissions:
+  contents: read
+concurrency:
+  group: dashboard-staging-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: npm ci --prefix cloud --ignore-scripts
+      - run: node --test cloud/test/dashboard.test.js cloud/test/buyback-quotes.test.js
+      - run: bash -n cloud/scripts/update-dashboard-staging.sh
+
+  deploy:
+    needs: verify
+    if: github.repository == 'manato-maker/toreca-vault' && vars.TV_DASHBOARD_STAGING_DEPLOY_ENABLED == 'true'
+    environment: dashboard-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: ${{ vars.TV_DASHBOARD_WIF_PROVIDER }}
+          service_account: ${{ vars.TV_DASHBOARD_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f
+      - run: bash cloud/scripts/update-dashboard-staging.sh

@@ -23,6 +23,20 @@ git archive "$commit" cloud/Dockerfile.dashboard cloud/package.json cloud/packag
   cloud/src/{buyback-quotes,grok-buyback-reported,owner-single-buyback-reported}.js v2/core.js |
   tar -x -C "$context"
 mv "$context/cloud/Dockerfile.dashboard" "$context/Dockerfile"
-gcloud run deploy "$service" "${scope[@]}" --source="$context" --quiet --format=none
-gcloud run services describe "$service" "${scope[@]}" \
-  --format='table(status.latestCreatedRevisionName,status.latestReadyRevisionName,status.traffic[].revisionName,status.traffic[].percent)'
+revision=$(gcloud run deploy "$service" "${scope[@]}" --source="$context" --quiet \
+  --format='value(status.latestCreatedRevisionName)')
+if [[ -z "$revision" || "$revision" != "$service"-* ]]; then
+  echo 'Deployment returned no dashboard revision.' >&2
+  exit 1
+fi
+gcloud run services describe "$service" "${scope[@]}" --format='json(status)' |
+  python3 -c '
+import json, sys
+revision = sys.argv[1]
+status = json.load(sys.stdin)["status"]
+serving = sum(row.get("percent", 0) for row in status.get("traffic", [])
+              if row.get("revisionName") == revision)
+if status.get("latestReadyRevisionName") != revision or serving != 100:
+    sys.exit("Dashboard revision is not confirmed serving all traffic.")
+print("Dashboard revision verified serving 100%:", revision)
+' "$revision"
