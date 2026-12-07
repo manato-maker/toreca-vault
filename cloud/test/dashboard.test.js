@@ -39,7 +39,7 @@ test('asset category escapes product names and shows read-only value metrics', (
   assert.match(html, /5,500/);
   assert.match(html, /相場未取得/);
   assert.match(html, /定価・購入原価は買取価格に代用していません/);
-  assert.match(html, /参考買取評価額/);
+  assert.match(html, /在庫の参考評価額/);
 });
 test('calendar date selection highlights the full cell and shows every event for that day', () => {
   const snapshot = {
@@ -95,8 +95,8 @@ test('calendar empty dates remain selectable and month navigation clears the dat
 });
 
 test('Android calendar navigation realigns the selected date after layout', () => {
-  assert.match(dashboardClientScript, /window\.addEventListener\('pageshow', alignSelectedCalendarDate\)/);
-  assert.match(dashboardClientScript, /window\.addEventListener\('load', alignSelectedCalendarDate, \{ once: true \}\)/);
+  assert.match(dashboardClientScript, /window\.addEventListener\('pageshow', alignAppNavigation\)/);
+  assert.match(dashboardClientScript, /window\.addEventListener\('load', alignAppNavigation, \{ once: true \}\)/);
   assert.match(dashboardClientScript, /requestAnimationFrame\(\(\) => requestAnimationFrame/);
   assert.match(dashboardClientScript, /target\.scrollIntoView\(\{ behavior: 'auto', block: 'start' \}\)/);
 });
@@ -104,11 +104,11 @@ test('Android calendar navigation realigns the selected date after layout', () =
 test('dashboard category pages render separately and mark the active bottom tab', async () => {
   await withDashboard({ async read() { return CURRENT; } }, async () => true, async base => {
     const expectations = [
-      ['assets', /参考買取評価額/, /id="inventory"|id="calendar"|id="history"|id="handover"/],
-      ['inventory', /id="inventory"/, /参考買取評価額|id="calendar"|id="history"|id="handover"/],
-      ['calendar', /id="calendar"/, /参考買取評価額|id="inventory"|id="history"|id="handover"/],
-      ['history', /id="history"/, /参考買取評価額|id="inventory"|id="calendar"|id="handover"/],
-      ['handover', /id="handover"/, /参考買取評価額|id="inventory"|id="calendar"|id="history"/]
+      ['assets', /在庫の参考評価額/, /id="inventory"|id="calendar"|id="history"|id="handover"/],
+      ['inventory', /id="inventory"/, /在庫の参考評価額|id="calendar"|id="history"|id="handover"/],
+      ['calendar', /id="calendar"/, /在庫の参考評価額|id="inventory"|id="history"|id="handover"/],
+      ['history', /id="history"/, /在庫の参考評価額|id="inventory"|id="calendar"|id="handover"/],
+      ['handover', /id="handover"/, /在庫の参考評価額|id="inventory"|id="calendar"|id="history"/]
     ];
     for (const [view, visible, hidden] of expectations) {
       const response = await fetch(base + '/app?view=' + view + '&month=2026-11', {

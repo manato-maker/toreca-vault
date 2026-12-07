@@ -68,38 +68,45 @@ test('limited buybacks are excluded unless pickup eligibility is verified', () =
   assert.equal(buybackForLot([{ ...mimi, quoteType: 'pickup_limited', availabilityConfirmed: true }], lot, NOW).status, 'current');
 });
 
+function renderView(snapshot, view) {
+  return renderDashboard(snapshot, 1, '2026-11', NOW, 'all', '', '', view);
+}
+
 test('dashboard never substitutes MSRP or purchase cost for buyback price and separates partial valuation', () => {
   const base = { schemaVersion: 2, inventoryLots: [lot], marketQuotes: [],
     transactions: [], lotteries: [] };
-  const unpriced = renderDashboard(base, 1, '2026-11', NOW);
-  assert.match(unpriced, /参考買取評価額/);
+  const unpriced = renderView(base, 'assets');
+  assert.match(unpriced, /在庫の参考評価額/);
   assert.match(unpriced, /未算定/);
   assert.match(unpriced, /相場未取得/);
-  assert.match(unpriced, /買取相場未取得/);
+  assert.match(renderView(base, 'inventory'), /買取相場未取得/);
   assert.match(unpriced, /原価/);
   assert.doesNotMatch(unpriced, /原価で代用/);
-  const msrp = renderDashboard({
+  const msrp = {
     ...base, marketQuotes: [{ lotId: 'lot-1', category: 'BOX', condition: 'あり',
       price: 7200, source: '公式定価', status: 'verified', postedAt: '2026-11-14',
       postUrl: 'https://x.com/mimi_kaitori/status/1234567890123456789' }]
-  }, 1, '2026-11', NOW);
-  assert.match(msrp, /買取相場未取得/);
-  assert.match(msrp, /未算定/);
-  const priced = renderDashboard({ ...base, marketQuotes: [mimi] }, 1, '2026-11', NOW);
-  assert.match(priced, /参考買取価格/);
-  assert.match(priced, /18,200/);
+  };
+  assert.match(renderView(msrp, 'inventory'), /買取相場未取得/);
+  assert.match(renderView(msrp, 'assets'), /未算定/);
+  const sample = { ...base, marketQuotes: [mimi] };
+  const priced = renderView(sample, 'assets');
+  const inventory = renderView(sample, 'inventory');
+  assert.match(inventory, /参考買取価格/);
+  assert.match(inventory, /18,200/);
   assert.match(priced, /36,400/);
   assert.match(priced, /22,000/); // (18,200 - 7,200) × 2
-  assert.match(priced, /元投稿/);
+  assert.match(inventory, /元投稿/);
 });
 
 test('stale quote may be shown for context but cannot be used as live asset valuation', () => {
   const sample = { schemaVersion: 2, inventoryLots: [lot],
     marketQuotes: [{ ...mimi, postedAt: '2026-11-13T02:00:00Z', validUntil: '2026-11-13' }],
     transactions: [], lotteries: [] };
-  const html = renderDashboard(sample, 1, '2026-11', NOW);
-  assert.match(html, /旧価格/);
-  assert.match(html, /過去の買取提示額・要更新/);
+  const html = renderView(sample, 'assets');
+  const inventory = renderView(sample, 'inventory');
+  assert.match(inventory, /旧価格/);
+  assert.match(inventory, /過去の買取提示額・要更新/);
   assert.match(html, /未算定/);
   assert.match(html, /相場未取得/);
   assert.doesNotMatch(html, /参考資産額は相場未取得/);
@@ -113,10 +120,10 @@ test('partially priced inventory never computes profit for unknown-cost lot', ()
     sourceStore: 'カードラッシュ', sourceUrl: 'https://www.cardrush-pokemon.jp/',
     postedAt: '2026-11-14T03:00:00Z', validUntil: '2026-11-14'
   };
-  const html = renderDashboard({
+  const html = renderView({
     schemaVersion: 2, inventoryLots: [lot, noCost], marketQuotes: [mimi, singleQuote],
     transactions: [], lotteries: []
-  }, 2, '2026-11', NOW);
+  }, 'assets');
   assert.match(html, /38,900/);
   assert.match(html, /参考評価差額/);
   assert.match(html, /22,000/);
@@ -143,10 +150,10 @@ test('same-time contradictory posts from one shop are omitted, but other shops s
 });
 
 test('inventory shows distinct shop offers and original post links without substituting cost', () => {
-  const html = renderDashboard({
+  const html = renderView({
     schemaVersion: 2, inventoryLots: [lot],
     marketQuotes: [mimi, kuro], transactions: [], lotteries: []
-  }, 1, '2026-11', NOW);
+  }, 'inventory');
   assert.match(html, /店舗別の有効な参考買取価格/);
   assert.match(html, /買取ミミ/);
   assert.match(html, /トレカショップKURO/);

@@ -27,3 +27,9 @@ The detailed operational handoff contains private owner data and is intentionall
 The dashboard lists each lottery on its recorded announcement date with its product and store. A known pickup deadline appears on that row, including across months. Application closing dates retain their own entries. Missing result dates do not generate inferred calendar dates.
 
 Verified same-day entries and cross-month pickup deadlines with dashboard tests and a 393px Chromium touch-navigation check. Syntax checks passed. The full suite had the same seven failures as the original dashboard branch, with one additional passing regression test. Staging deployment and Android device verification remain pending.
+
+## 2026-12-08 JST — Dashboard verification before staging
+
+Updated dashboard tests for the current assets and inventory routes, valuation label, and shared scroll handler. The original price, cost, shop-source, and category isolation checks now exercise the pages that render them. The root test run passed 527 tests, and the 14 normally skipped Firestore tests passed separately on the local emulator. Root and cloud syntax checks passed. A 393px touch browser exercised the actual local dashboard HTTP routes using synthetic data and a test identity verifier, including announcement selection and an empty pickup date in the following month.
+
+The existing GitHub staging operator supports read-only intake checks. An authenticated Cloud Run UI deployment and Android device readback remain outstanding.
