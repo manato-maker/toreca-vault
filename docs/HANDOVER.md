@@ -33,3 +33,9 @@ Verified same-day entries and cross-month pickup deadlines with dashboard tests 
 Updated dashboard tests for the current assets and inventory routes, valuation label, and shared scroll handler. The original price, cost, shop-source, and category isolation checks now exercise the pages that render them. The root test run passed 527 tests, and the 14 normally skipped Firestore tests passed separately on the local emulator. Root and cloud syntax checks passed. A 393px touch browser exercised the actual local dashboard HTTP routes using synthetic data and a test identity verifier, including announcement selection and an empty pickup date in the following month.
 
 The existing GitHub staging operator supports read-only intake checks. An authenticated Cloud Run UI deployment and Android device readback remain outstanding.
+
+## 2026-12-08 JST — Updating an existing staging dashboard
+
+From the verified dashboard checkout, run `bash cloud/scripts/update-dashboard-staging.sh` in an authenticated Cloud Shell. This updates the existing dashboard source without running the initial IAM and environment setup. It checks the dedicated runtime identity, packages the dashboard and its dependencies from the current commit, and prints ready and serving revision information after deployment. Compare the serving revision and traffic percentage before checking the calendar behind IAP.
+
+Local verification passed for shell syntax, refusing a mismatched runtime account, importing the packaged server with the locked dependencies, and requesting revision status through a simulated CLI. This session has no Google application default credentials or Cloud Run deployment CLI. Live rollout and authenticated mobile readback remain pending.

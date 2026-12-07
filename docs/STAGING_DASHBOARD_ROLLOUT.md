@@ -1,6 +1,6 @@
 # Toreca Vault staging UI — separate read-only Cloud Run service
 
-Updated: 2026-11-13 JST. Status: **code prepared on PR #105 branch; not deployed or IAP-enabled yet.**
+For calendar updates, use the existing staging dashboard and the UI branch from PR #107.
 
 ## Why separate the UI
 
@@ -21,7 +21,11 @@ Staging data is distinct from the old V2. The purchase that was applied in stagi
 - Only a named user's email may pass the application-level allowlist (configured in Cloud Shell from the active Google account, or explicitly via `TV2_DASHBOARD_OWNER_EMAIL`).
 - No writes, imports, billing plan changes, queues, cron jobs, old V2 trigger, or sales replay are performed by the UI.
 
-## Deployment from Cloud Shell (after reviewing the script)
+## Update the existing dashboard from Cloud Shell
+
+Use an authenticated checkout of `fix/staging-dashboard-history-calendar-20261115` at the reviewed PR #107 commit. From the repository root run `bash cloud/scripts/update-dashboard-staging.sh`. Check the serving revision and its traffic after the update. In the authenticated calendar, select an announcement with a recorded pickup deadline and check both dates. The pickup deadline appears in the announcement details.
+
+## Initial setup for a new staging dashboard
 
 Use a new Cloud Shell tab on a trusted Google Cloud Console session:
 
@@ -57,4 +61,4 @@ The view, IAP verifier, server and unit tests are in `cloud/src/dashboard-*.js` 
 - **Implemented in code, not deployed:** The authenticated read-only dashboard gets a fifth navigation item **引継ぎ** and a card with **最新版を開く** (Google Docs link) and **引き継ぎをダウンロード (.txt)** (Google Docs export URL). The `TV2_HANDOVER_DOC_ID` environment variable supplies the document identifier. The staging deployment script defaults to the documented existing handover ID; it may be overridden for a different document. No backend credential, Docs API call, new data store, polling job, Cloud Scheduler, or write permission is needed; the export action fetches the Google Doc as it exists **when clicked**, under the browser user's Google Doc access rights. The UI remains IAP-signed-JWT protected, GET/HEAD only, and Firestore read-only.
 - **Security:** The app contains document reference links but **not handover contents**. Google Docs access settings still decide who can read/export it, independently of IAP; never change the Doc to "anyone with the link" merely for downloads. Downloads may contain private details and must be treated as sensitive. External links use `noopener noreferrer`; document IDs are validated before being placed in HTML.
 - **Limits:** This phase does **not** show the text or edited timestamp inside the app; opening the document or clicking download gets the latest content. Chat/Work updates must **actually be written to the Google Doc**; saving a chat message or changing a local .md does not automatically update that document. No new Chat session automatically reads the Doc without being directed to its URL/file. App deployment and actual mobile download flow are **not yet verified**.
-- **Release:** Run unit tests and syntax checks in CI. Redeploy only `toreca-vault-ui-staging` from the branch via the existing `cloud/scripts/deploy-dashboard-staging.sh` under the authorized Cloud Shell environment. Verify Google IAP login, the bottom navigation, opening the Doc, downloading a .txt after editing, and the existing inventory/history/calendar. Do **not** modify the original API/worker's IAP or IAM, nor production data. Later enhancements may show a last-updated timestamp or an authorized in-app view if Google Docs API access is safely designed and granted.
+- **Release:** Run unit tests and syntax checks in CI. Update only `toreca-vault-ui-staging` via `cloud/scripts/update-dashboard-staging.sh` under the authorized Cloud Shell environment. Verify Google IAP login, the bottom navigation, opening the Doc, downloading a .txt after editing, and the existing inventory/history/calendar. Do **not** modify the original API/worker's IAP or IAM, nor production data. Later enhancements may show a last-updated timestamp or an authorized in-app view if Google Docs API access is safely designed and granted.
