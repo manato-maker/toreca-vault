@@ -11,6 +11,7 @@ const metadata = {
   sheets: [{ properties: { title: 'Intake' } }]
 };
 const stubs = (overrides = {}) => ({
+  projectId: 'demo-toreca-vault',
   createStore: async () => ({
     async read() { return canonical; },
     async save() { throw new Error('read-only probe must never write'); }
