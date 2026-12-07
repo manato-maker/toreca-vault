@@ -12,6 +12,7 @@ to impersonate the *existing* Cloud Run service account. If not authorized,
 STOP without altering IAM. Runs using only the Python standard library.
 """
 import hashlib
+import os
 import json
 import subprocess
 import sys
@@ -19,8 +20,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-PROJECT = "project-8ff0bbc4-675d-4596-a8a"
-NUMBER = "235108293761"
+PROJECT = os.environ.get("TV2_STAGING_PROJECT_ID", "").strip()
+NUMBER = os.environ.get("TV2_STAGING_PROJECT_NUMBER", "").strip()
 REGION = "asia-northeast1"
 SERVICE = "toreca-vault-staging"
 JOB = "toreca-vault-staging-intake"
@@ -249,6 +250,8 @@ def current_error_count():
 
 
 def main():
+    if not PROJECT or not NUMBER:
+        raise Blocked("staging project ID and number must be set in the private environment")
     if len(sys.argv) != 1:
         raise Blocked("no command-line arguments are accepted")
     identity, sheet, audience, oidc_identity, base_url = service_config()
