@@ -50,16 +50,6 @@ test('stops retrying the daily focus after ledger success and merges 19:00 focus
   assert.ok(!getDueJobs(atJst('2026-11-03', '12:15')).some((job) => job.kind === 'lottery-result-focus'));
 });
 
-test('schedules one daily market refresh after 13:30 with a stable idempotency key', () => {
-  const jobs = getDueJobs(atJst('2026-11-03', '13:45'));
-  const market = jobs.filter((job) => job.kind === 'market-refresh');
-  assert.equal(market.length, 1);
-  assert.equal(market[0].jobKey, 'market-refresh:2026-11-03');
-  assert.equal(getDueJobs(atJst('2026-11-03', '14:00')).filter((job) => job.kind === 'market-refresh').length, 1);
-  assert.equal(getDueJobs(atJst('2026-11-03', '14:00'), { completedJobKeys: new Set(['market-refresh:2026-11-03']) })
-    .some((job) => job.kind === 'market-refresh'), false);
-});
-
 test('runs one daily backup after 02:00 and catches up missed slots with a stable key', () => {
   assert.equal(getDueJobs(atJst('2026-11-03', '01:45')).some((job) => job.kind === 'canonical-backup'), false);
   const firstCatchUp = getDueJobs(atJst('2026-11-03', '02:15')).find((job) => job.kind === 'canonical-backup');
@@ -87,6 +77,6 @@ test('19:00 combines result focus with the hourly Gmail job instead of schedulin
   assert.equal(gmail.length, 1);
   assert.equal(gmail[0].focusResults, true);
   assert.equal(jobs.some((job) => job.kind === 'lottery-result-focus'), false);
-  assert.deepEqual(jobs.map((job) => job.kind), ['command-queue', 'gmail-lottery-inbox', 'market-refresh', 'canonical-backup']);
+  assert.deepEqual(jobs.map((job) => job.kind), ['command-queue', 'gmail-lottery-inbox', 'canonical-backup']);
 });
 
