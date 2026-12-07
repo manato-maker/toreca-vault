@@ -53,7 +53,7 @@ export async function startDashboard() {
   // service, so enabling IAP won't interrupt Scheduler OIDC invocations.
   const projectId = process.env.GOOGLE_CLOUD_PROJECT || '';
   const documentPath = process.env.TV2_FIRESTORE_DOCUMENT || '';
-  if (projectId !== 'project-8ff0bbc4-675d-4596-a8a'
+  if (!process.env.TV2_STAGING_PROJECT_ID || projectId !== process.env.TV2_STAGING_PROJECT_ID
     || documentPath !== 'torecaVaultStaging/canonical') {
     throw new Error('dashboard only supports the isolated staging canonical document');
   }
