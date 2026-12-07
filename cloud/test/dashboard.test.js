@@ -116,7 +116,7 @@ test('IAP verifier requires correct email and cryptographically verified token',
     async verifySignedJwtWithCertsAsync(assertion, keys, aud, issuers) {
       verifyCalls++;
       assert.deepEqual(keys, { key1: 'fake public key' });
-      assert.equal(aud, '/projects/235108293761/locations/asia-northeast1/services/toreca-vault-ui-staging');
+      assert.equal(aud, '/projects/123456789012/locations/asia-northeast1/services/toreca-vault-ui-staging');
       assert.deepEqual(issuers, ['https://cloud.google.com/iap']);
       return { getPayload: () => ({ sub: 'verified-user', email: assertion.includes('other') ? 'other@example.com' : 'user@example.com' }) };
     }
@@ -206,7 +206,7 @@ test('signed IAP request can safely view older sales through GET history filter'
 
 
 test('handover links point to the live private Google Doc and validate document IDs', () => {
-  const validId = '1oXxw0pm8YoTCRMwQI16TiITDrtBBE9Gy-54kj90qlz0';
+  const validId = 'synthetic-handover-document-id-123456';
   const html = renderDashboard(SNAPSHOT, 2925, '2026-11', new Date('2026-11-13T04:00:00Z'), 'all', validId);
   assert.match(html, /Chat \/ Work 共通/);
   assert.match(html, /引き継ぎをダウンロード/);
