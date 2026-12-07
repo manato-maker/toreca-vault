@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { validateState } from '../../v2/core.js';
 import { createFirestoreStore } from '../src/firestore-store.js';
 
-const PROJECT = 'project-8ff0bbc4-675d-4596-a8a';
+const PROJECT = process.env.TV2_STAGING_PROJECT_ID || '';
 const DOCUMENT = 'torecaVaultStaging/canonical';
 const SHEET_ROOT = 'https://sheets.googleapis.com/v4/spreadsheets/';
 
@@ -39,6 +39,7 @@ export async function preflight({
   spreadsheetId = process.env.TV2_NEW_APP_INTAKE_SPREADSHEET_ID || '',
   output = console.log
 } = {}) {
+  if (!PROJECT) throw new Error('staging project ID must be configured in the private environment');
   if (!/^[A-Za-z0-9_-]{20,200}$/.test(spreadsheetId)) {
     throw new Error('dedicated intake spreadsheet ID must be supplied securely through the environment');
   }
