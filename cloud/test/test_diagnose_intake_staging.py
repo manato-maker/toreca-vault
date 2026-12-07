@@ -9,8 +9,10 @@ SOURCE = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "diagnose-int
 SPEC = importlib.util.spec_from_file_location("safe_intake_diagnostics", SOURCE)
 probe = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(probe)
+probe.PROJECT = "demo-toreca-vault"
+probe.NUMBER = "000000000000"
 
-SERVICE_ACCOUNT = "worker@project-8ff0bbc4-675d-4596-a8a.iam.gserviceaccount.com"
+SERVICE_ACCOUNT = "worker@demo-toreca-vault.iam.gserviceaccount.com"
 AUDIENCE = "https://toreca-vault-staging-xyz.a.run.app"
 SHEET_ID = "1abcdefghijklmnopqrstuvwxyz0123456789"
 
