@@ -46,7 +46,7 @@ test('calendar date selection highlights the full cell and shows every event for
     ...SNAPSHOT,
     lotteries: [
       { id: 'same-day-a', title: '抽選A', store: '店舗A', deadline: '2026-11-20',
-        resultDate: '2026-11-20', receiveDeadline: '2026-11-20',
+        resultDate: '2026-11-20', receiveDeadline: '2026-12-02',
         resultDates: [{ date: '2026-11-20' }] },
       { id: 'same-day-b', title: '抽選B', store: '店舗B', resultDate: '2026-11-20' }
     ]
@@ -59,13 +59,26 @@ test('calendar date selection highlights the full cell and shows every event for
   assert.match(html, /id="event-list" class="event-list-head" tabindex="-1"/);
   assert.match(html, /2026-11-20 の予定/);
   assert.match(html, /応募締切/);
-  assert.match(html, /結果発表/);
-  assert.match(html, /購入期限/);
+  assert.match(html, /当選発表日/);
+  assert.match(html, /当選発表日<\/span><span class="event-description">抽選A<small>店舗A<\/small><small>受取期限 2026-12-02<\/small>/);
   assert.match(html, /抽選A/);
   assert.match(html, /抽選B/);
-  assert.equal((html.match(/class="event"/g) || []).length, 4);
+  assert.equal((html.match(/class="event"/g) || []).length, 3);
   assert.match(html, /scroll-margin-top:16px/);
   assert.match(html, /scroll-margin-bottom:calc\(96px \+ env\(safe-area-inset-bottom\)\)/);
+});
+
+test('pickup deadline creates no calendar event even when the result date is unknown', () => {
+  const snapshot = { ...SNAPSHOT, lotteries: [
+    { product: '商品A', title: '抽選タイトル', store: '店舗A', resultDates: ['2026-11-30'], receiveDeadline: '2026-12-02' },
+    { product: '商品B', store: '店舗B', receiveDeadline: '2026-12-02' }
+  ] };
+  const render = month => renderDashboard(snapshot, 1, month, new Date(), 'all', '', '', 'calendar');
+  const november = render('2026-11');
+  assert.match(november, /2026-11-30<\/span><span class="event-kind">当選発表日/);
+  assert.match(november, /商品A<small>店舗A<\/small><small>受取期限 2026-12-02/);
+  const december = render('2026-12');
+  assert.doesNotMatch(december, /class="event"|<small>1件<\/small>/);
 });
 
 test('calendar empty dates remain selectable and month navigation clears the date filter', () => {

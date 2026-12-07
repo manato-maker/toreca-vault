@@ -28,25 +28,21 @@ function category(lot) {
 function eventsFor(lotteries) {
   const events = [];
   for (const lottery of lotteries) {
-    const label = String(lottery.title || lottery.product || lottery.store || '抽選予定');
-    for (const [field, kind] of [['deadline', '応募締切'], ['resultDate', '結果発表'], ['receiveDeadline', '購入期限']]) {
-      const value = date(lottery[field]);
-      if (value) events.push({ date: value, kind, label, store: String(lottery.store || ''), status: String(lottery.status || '') });
+    const label = String(lottery.product || lottery.title || '品名未登録');
+    const store = String(lottery.store || '店舗名未登録');
+    const deadline = date(lottery.deadline);
+    if (deadline) events.push({ date: deadline, kind: '応募締切', label, store });
+
+    const resultDates = new Set([date(lottery.resultDate)]);
+    for (const result of Array.isArray(lottery.resultDates) ? lottery.resultDates : []) {
+      resultDates.add(date(typeof result === 'string' ? result : result?.date));
     }
-    if (Array.isArray(lottery.resultDates)) {
-      for (const result of lottery.resultDates) {
-        const value = date(typeof result === 'string' ? result : result?.date);
-        if (value) events.push({ date: value, kind: '結果発表', label, store: String(lottery.store || ''), status: String(lottery.status || '') });
-      }
+    const receiveDeadline = date(lottery.receiveDeadline);
+    for (const resultDate of resultDates) {
+      if (resultDate) events.push({ date: resultDate, kind: '当選発表日', label, store, receiveDeadline });
     }
   }
-  const seen = new Set();
-  return events.filter(e => {
-    const key = [e.date, e.kind, e.label, e.store].join('|');
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  }).sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
+  return events.sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
 }
 function calendar(month, events, today, selectedDate = '') {
   const parts = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
@@ -198,9 +194,10 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
   const rows = [...lots].sort((a,b) => String(b.acquiredAt || '').localeCompare(String(a.acquiredAt || ''))).slice(0, 80);
   const displayedEvents = selectedDate ? relevantEvents.filter(e => e.date === selectedDate) : relevantEvents;
   const eventRows = displayedEvents.length ? displayedEvents.map(e =>
-    '<div class="event"><span class="event-date">' + esc(e.date.slice(5).replace('-', '/')) +
+    '<div class="event"><span class="event-date">' + esc(e.date) +
     '</span><span class="event-kind">' + esc(e.kind) + '</span><span class="event-description">' +
-    esc(e.label) + (e.store ? '<small>' + esc(e.store) + '</small>' : '') + '</span></div>').join('')
+    esc(e.label) + '<small>' + esc(e.store) + '</small>' +
+    (e.receiveDeadline ? '<small>受取期限 ' + esc(e.receiveDeadline) + '</small>' : '') + '</span></div>').join('')
     : '<p class="empty">' + (selectedDate ? 'この日に登録済み予定はありません。' : 'この月の登録済み予定はありません。') + '</p>';
   const winningRows = unreceivedWinners.length
     ? unreceivedWinners.map(lottery => {
@@ -291,7 +288,7 @@ ${metric('相場未取得',noPrice + '点','古い買取提示額も未取得に
 ${inventoryFilters}\n${rows.length ? rows.map(l => inventoryCard(l, pickedByLot.get(l), offersByLot.get(l))).join('') : '<p class="empty">在庫がありません。</p>'}\\n<p class="empty" id="inventory-filter-empty" hidden>この種類の在庫はありません。</p>
 </section>`
       : selectedView === 'calendar'
-        ? `<section class="panel" id="calendar"><div class="panel-top"><h2>予定カレンダー</h2><span class="minor">抽選・購入期限</span></div>
+        ? `<section class="panel" id="calendar"><div class="panel-top"><h2>予定カレンダー</h2><span class="minor">応募締切・当選発表日</span></div>
 <details class="winning-shortcut"><summary><span class="winning-shortcut-icon" aria-hidden="true">★</span><span class="winning-shortcut-copy"><b>当選・未受取</b><small>当選した商品の受取状況を確認</small></span><span class="winning-count">${unreceivedWinners.length}件</span></summary><div class="winning-content" id="winning-unreceived">${winningRows}</div></details>
 ${calendar(month,events,today,selectedDate)}<div id="event-list" class="event-list-head" tabindex="-1"><h2>${esc(selectedDate || month)} の予定</h2>${selectedDate ? '<a href="/app?view=calendar&month=' + month + '#calendar">月全体を見る</a>' : ''}</div>${eventRows}
 </section>`
