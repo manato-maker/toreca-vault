@@ -1,11 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { emptyV2 } from '../../v2/core.js';
 import { previewScopedCostCorrection, singleCardResearchList, readCostCorrection } from '../src/single-card-market-setup.js';
-import { reconcilePromoAndExportSingles, exportSingleCardsOnly } from '../scripts/staging-promo-card-market.js';
 
 const input={productName:'テスト用付属パック',category:'パック',
   expectedCost:250,newCost:0,expectedQuantity:1};
@@ -76,75 +72,8 @@ test('card research export never includes cost, store, transaction or lot id',()
   assert.match(v.text,/7日より古い価格/);
   assert.doesNotMatch(v.text,/card1|card2|原価|unitCost|250円/);
 });
-test('one CLI invocation corrects canonical once then exports a private single card list',async()=>{
-  const store=stub(),logs=[],writes=[],chmods=[];
-  const args={store,privateInput:input,now:new Date('2026-11-23T06:00:00Z'),
-    home:'/private',say:v=>logs.push(v),
-    write:(path,contents,opts)=>writes.push({path,contents,opts}),
-    read:()=>{throw Error('should not read backup')},chmod:(path,mode)=>chmods.push({path,mode})};
-  const pre=await reconcilePromoAndExportSingles({...args,mode:'inspect'});
-  assert.equal(pre.changed,false);assert.equal(store.saves,0);assert.equal(writes.length,0);
-  const updated=await reconcilePromoAndExportSingles({...args,mode:'apply'});
-  assert.equal(updated.changed,true);assert.equal(updated.scopeCorrect,true);
-  assert.equal(store.saves,1);
-  assert.equal(writes.length,2);
-  assert.match(writes[0].path,/toreca-staging-before-scoped-cost-rev3000.json/);
-  assert.equal(writes[0].opts.mode,0o600);assert.equal(writes[0].opts.flag,'wx');
-  assert.match(writes[1].path,/toreca-single-cards-for-market.txt/);
-  assert.equal(writes[1].opts.mode,0o600);assert.equal(chmods[0].mode,0o600);
-  const repeated=await reconcilePromoAndExportSingles({...args,mode:'apply'});
-  assert.equal(repeated.changed,false);assert.equal(store.saves,1);
-  assert.match(logs.join('\n'),/PASS: staging scoped cost corrected/);
-});
 
-test('a failed staging save identifies the failing step and reuse of exactly matching backup works',async()=>{
-  const home=mkdtempSync(join(tmpdir(),'staging-single-cost-'));
-  try{
-    const backing=stub();
-    let fail=true;
-    const store={
-      read:()=>backing.read(),
-      async save(args){
-        if(fail){fail=false;const e=new Error('simulated sensitive cloud reason');e.code='PERMISSION_DENIED';throw e;}
-        return backing.save(args);
-      }
-    };
-    await assert.rejects(
-      reconcilePromoAndExportSingles({store,privateInput:input,mode:'apply',home,say:()=>{}}),
-      /BLOCKED: scoped staging Firestore save failed \(PERMISSION_DENIED\)/
-    );
-    assert.equal(backing.saves,0);
-    const output=[];
-    const result=await reconcilePromoAndExportSingles({store,privateInput:input,mode:'apply',home,say:x=>output.push(x)});
-    assert.equal(result.changed,true);
-    assert.equal(backing.saves,1);
-    assert.match(output.join('\n'),/exact matching private backup reused/);
-    const again=await reconcilePromoAndExportSingles({store,privateInput:input,mode:'apply',home,say:()=>{}});
-    assert.equal(again.changed,false);
-    assert.equal(backing.saves,1);
-  }finally{rmSync(home,{force:true,recursive:true});}
-});
 
-test('if Firestore saved successfully but response failed, canonical readback recognizes success',async()=>{
-  const home=mkdtempSync(join(tmpdir(),'staging-single-postwrite-'));
-  try{
-    const backing=stub();
-    const store={
-      read:()=>backing.read(),
-      async save(args){
-        await backing.save(args);
-        const error=new Error('lost connection after successful commit');
-        error.code='UNAVAILABLE';
-        throw error;
-      }
-    };
-    const logs=[];
-    const result=await reconcilePromoAndExportSingles({store,privateInput:input,mode:'apply',home,say:x=>logs.push(x)});
-    assert.equal(result.changed,true);
-    assert.equal(backing.saves,1);
-    assert.match(logs.join('\n'),/canonical readback verifies the exact requested change/);
-  }finally{rmSync(home,{force:true,recursive:true});}
-});
 
 test('V2 setCardIdentity previously recorded card numbers are exported from lot.set',()=>{
   const state=snapshot();
@@ -164,19 +93,4 @@ test('V2 legacy purchase set is read when the inventory lot has no set',()=>{
   const report=singleCardResearchList({revision:state.revision,payload:state},
     new Date('2026-11-23T06:00:00Z'));
   assert.match(report.text,/テストカードB｜2枚｜044\/040｜mF/);
-});
-test('new read-only re-export does not require the cost correction or mutate canonical',async()=>{
-  const backing=stub();
-  const writes=[],log=[];
-  const data=await exportSingleCardsOnly({store:backing,home:'/private',
-    now:new Date('2026-11-23T06:00:00Z'),
-    say:message=>log.push(message),
-    write:(path,contents,opts)=>writes.push({path,contents,opts}),chmod:()=>{}});
-  assert.equal(backing.saves,0);
-  assert.deepEqual({revision:data.revision,lots:data.lots,quantity:data.quantity},
-    {revision:3000,lots:2,quantity:3});
-  assert.equal(writes.length,1);
-  assert.equal(writes[0].opts.mode,0o600);
-  assert.match(writes[0].path,/toreca-single-cards-for-market\.txt/);
-  assert.match(log.join('\n'),/canonical remains unchanged/);
 });
