@@ -10,12 +10,12 @@ The new `toreca-vault-ui-staging` service runs `cloud/src/dashboard-server.js`, 
 
 The UI accepts **only a Google-signed IAP JWT** for its own Cloud Run audience, then requires the verified email to be on an explicit allowlist. It does not use the unsigned identity headers and never puts an API token in JavaScript. Rendering escapes product and other user data; responses are non-cacheable with a restrictive CSP. If IAP is disabled, no signed JWT reaches the app and access is refused.
 
-Staging data is distinct from the old V2. The purchase that was applied in staging on November 12 is not evidence of live old-V2 migration or operational Chat/Gmail integration.
+Staging data is distinct from the old V2. Staging data is isolated from legacy data. A staging readback is not evidence of production migration or complete Chat/Gmail integration.
 
 ## Safeguards
 
 - Existing API/worker service is unchanged by the deployment script.
-- The dashboard service must use project `project-8ff0bbc4-675d-4596-a8a` (number `235108293761`), region `asia-northeast1`, canonical document `torecaVaultStaging/canonical`.
+- Configure `TV2_STAGING_PROJECT_ID` and `TV2_STAGING_PROJECT_NUMBER` privately; never commit environment-specific identifiers. Keep the region and canonical document path as deployment configuration.
 - A dedicated `toreca-vault-dashboard` service account receives `roles/datastore.viewer`, **not Editor**.
 - Cloud Run UI starts private with `--no-allow-unauthenticated`; no public website flag.
 - Only a named user's email may pass the application-level allowlist (configured in Cloud Shell from the active Google account, or explicitly via `TV2_DASHBOARD_OWNER_EMAIL`).
