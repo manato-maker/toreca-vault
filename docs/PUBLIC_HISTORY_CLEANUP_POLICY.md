@@ -14,7 +14,7 @@ Before rewriting history, inventory every public ref and its current tip:
 - open pull request head branches, including stacked pull requests;
 - any other public ref that can keep old commits reachable.
 
-At the time this policy was recorded, the repository had 116 branches, six open pull requests, and no tags. PRs #106 and #107 were based on PR #105. Recheck these counts immediately before execution.
+At the time this policy was recorded, the repository had 116 branches, six open pull requests, and no tags. The open PR head refs were #107 `fix/staging-dashboard-history-calendar-20261115`, #106 `feat/staging-inventory-sheet-view-20261112`, #105 `build/cloudrun-firestore-foundation-20261103`, #14 `fix/v2-restore-card-quotes`, #7 `chore/v2-post-migration-hardening`, and #2 `verify-pending-batch`. PRs #106 and #107 are stacked on #105; the others target `main`. Recheck the refs and PR dependency graph immediately before execution.
 
 ## Safe execution sequence
 
