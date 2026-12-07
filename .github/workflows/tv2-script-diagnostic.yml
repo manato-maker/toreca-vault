@@ -1,10 +1,6 @@
 name: V2 Apps Script read-only diagnostics
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/tv2-script-diagnostic.yml'
   workflow_dispatch:
 
 permissions:
@@ -12,14 +8,19 @@ permissions:
 
 jobs:
   diagnose:
+    if: >-
+      github.repository == 'manato-maker/toreca-vault' &&
+      github.actor == 'manato-maker' &&
+      github.ref == 'refs/heads/main'
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     environment: v2-apps-script
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-      - run: npm install --no-save @google/clasp
+      - run: npm install --ignore-scripts --no-audit --no-fund --no-save @google/clasp@3.4.1 google-auth-library@11.3.4 googleapis@190.0.0
       - name: Configure existing private Apps Script credentials
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
@@ -40,7 +41,7 @@ jobs:
           const clientId = saved.client_id || store.oauth2ClientSettings?.clientId || '';
           const match = /^(\d+)-/.exec(String(clientId));
           if (!match) throw new Error('OAuth client project number unavailable; credential values were not emitted.');
-          console.log('OAuth client Cloud project number: ' + match[1]);
+          console.log('OAuth client is configured; project metadata withheld.');
           NODE
       - name: Read-only version and deployment inventory
         shell: bash
