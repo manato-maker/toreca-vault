@@ -131,7 +131,7 @@ test('an unconfigured job is recorded without blocking configured work or heartb
   assert.equal(evaluateSchedulerHealth(heartbeat, { nowMs: seven.getTime() + 2000 }).healthy, false);
 });
 
-test('a failed Gmail job does not block the command queue or market refresh', async () => {
+test('a failed Gmail job does not block the command queue or canonical backup', async () => {
   const db = fakeFirestore();
   const ledger = createFirestoreJobLedger(db);
   const heartbeatStore = createFirestoreSchedulerHeartbeatStore(db);
@@ -146,14 +146,13 @@ test('a failed Gmail job does not block the command queue or market refresh', as
       'command-queue': async () => { completed.push('command-queue'); },
       'gmail-lottery-inbox': async () => { throw Object.assign(new Error('temporary quota issue'), { name: 'GmailQuotaError' }); },
       'lottery-result-focus': async () => { completed.push('lottery-result-focus'); },
-      'market-refresh': async () => { completed.push('market-refresh'); },
       'canonical-backup': async () => { completed.push('canonical-backup'); }
     },
     clock: () => fourteen.getTime() + 1000
   });
 
-  assert.deepEqual(completed, ['command-queue', 'lottery-result-focus', 'market-refresh', 'canonical-backup']);
-  assert.deepEqual(tick.results.map(({ status }) => status), ['completed', 'retry', 'completed', 'completed', 'completed']);
+  assert.deepEqual(completed, ['command-queue', 'lottery-result-focus', 'canonical-backup']);
+  assert.deepEqual(tick.results.map(({ status }) => status), ['completed', 'retry', 'completed', 'completed']);
   assert.equal(tick.failedJobCount, 1);
   const heartbeat = await heartbeatStore.read();
   assert.equal(heartbeat.failedJobCount, 1);
