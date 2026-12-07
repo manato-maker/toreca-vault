@@ -9,12 +9,13 @@ actual billed-usage query is performed. This is a configuration audit, NOT
 a zero-cost guarantee. Requires gcloud access to the selected project.
 """
 import json
+import os
 import shutil
 import subprocess
 import sys
 
-PROJECT = "project-8ff0bbc4-675d-4596-a8a"
-PROJECT_NUMBER = "235108293761"
+PROJECT = os.environ.get("TV2_STAGING_PROJECT_ID", "").strip()
+PROJECT_NUMBER = os.environ.get("TV2_STAGING_PROJECT_NUMBER", "").strip()
 REGION = "asia-northeast1"
 SERVICES = ("toreca-vault-staging", "toreca-vault-ui-staging")
 
@@ -146,6 +147,9 @@ def check_billing():
 
 
 def main():
+    if not PROJECT or not PROJECT_NUMBER:
+        print("BLOCKED: staging project ID and number must be set in the private environment.")
+        return 2
     if shutil.which("gcloud") is None:
         print("BLOCKED: Run in Google Cloud Shell; gcloud is not installed.")
         return 2
@@ -159,7 +163,7 @@ def main():
     check_scheduler()
 
     print("\nRead-only audit complete. No resources or permissions changed.")
-    print("Note: Cloud Build, Artifact Registry, backups, egress, AI/OCR and X API use")
+    print("Note: Cloud Build, Artifact Registry, backups, egress and AI/OCR use")
     print("must be checked against actual monthly usage and separate provider pricing.")
     for item in WARNINGS:
         print("WARNING: " + item)
