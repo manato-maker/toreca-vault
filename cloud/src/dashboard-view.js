@@ -1,5 +1,4 @@
 import { buybackForLot, buybackOffersForLot, buybackSourceUrl, buybackTimestamp } from './buyback-quotes.js';
-import { grokReportedOffersForLot } from './grok-buyback-reported.js';
 import { ownerSingleReportedOffersForLot } from './owner-single-buyback-reported.js';
 
 const yen = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY', maximumFractionDigits: 0 });
@@ -72,7 +71,7 @@ function calendar(month, events, today) {
     '<div class="calendar-grid">' + ['日','月','火','水','木','金','土'].map((s,i) => '<span class="weekday w'+i+'">' + s + '</span>').join('') +
     grid.join('') + '</div>';
 }
-function inventoryCard(lot, picked, offers = [], grokOffers = [], singleOffers = []) {
+function inventoryCard(lot, picked, offers = [], singleOffers = []) {
   const n = num(lot.quantity);
   const c = category(lot);
   const rawProductName = String(lot.product || lot.productKey || '商品名未設定');
@@ -80,10 +79,8 @@ function inventoryCard(lot, picked, offers = [], grokOffers = [], singleOffers =
     && !/白箱|詰め合わせ|カートン/i.test(rawProductName)
     ? rawProductName + '（単品パッケージ）' : rawProductName;
   const active = picked.status === 'current';
-  const usableGrok = grokOffers.filter(q => !q.priceCaveat);
-  const topGrok = usableGrok.reduce((best, q) => !best || q.price > best.price ? q : best, null);
   const topSingle = singleOffers.reduce((best, q) => !best || q.price > best.price ? q : best, null);
-  const unverifiedPrice = topSingle?.price ?? topGrok?.price ?? null;
+  const unverifiedPrice = topSingle?.price ?? null;
   const priceLabel = active ? money(picked.price) + '（出典確認済み）'
     : unverifiedPrice !== null ? money(unverifiedPrice) + '（参考価格）' : '買取相場未取得';
   // Do not promote stale historical prices (such as legacy carton ¥42,000) to the main stock row.
@@ -118,9 +115,8 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
   const quotes = Array.isArray(snapshot.marketQuotes) ? snapshot.marketQuotes : [];
   let cost = 0, buybackTotal = 0, verifiedBuybackTotal = 0, verifiedPriceCount = 0, comparableBuyback = 0, comparableCost = 0, pricedCount = 0;
   let noPrice = 0, unknownCost = 0, comparableQuantity = 0;
-  let grokReportedTotal = 0, grokReportedCount = 0;
   let singleReportedTotal = 0, singleReportedCount = 0;
-  const grokByLot = new Map(), singleByLot = new Map();
+  const singleByLot = new Map();
   const categoryTotals = { 'BOX': 0, 'パック': 0, 'カード': 0 };
   const pickedByLot = new Map();
   const offersByLot = new Map();
@@ -132,8 +128,6 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
     const picked = buybackForLot(quotes, lot, now);
     pickedByLot.set(lot, picked);
     offersByLot.set(lot, buybackOffersForLot(quotes, lot, now));
-    const grokOffers = grokReportedOffersForLot(quotes, lot, now);
-    grokByLot.set(lot, grokOffers);
     const singleOffers = ownerSingleReportedOffersForLot(quotes,lot,now);
     singleByLot.set(lot,singleOffers);
     const maxSingle = singleOffers.length ? Math.max(...singleOffers.map(q => q.price)) : null;
@@ -141,20 +135,14 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
       singleReportedTotal += maxSingle * quantity;
       singleReportedCount += quantity;
     }
-    const usableGrok = grokOffers.filter(q => !q.priceCaveat);
-    const maxGrok = usableGrok.length ? Math.max(...usableGrok.map(q => q.price)) : null;
-    if (maxGrok !== null) {
-      grokReportedTotal += maxGrok * quantity;
-      grokReportedCount += quantity;
-    }
     let referencePrice = null;
     if (picked.status === 'current') {
       referencePrice = picked.price;
       buybackTotal += picked.price * quantity;
       verifiedBuybackTotal += picked.price * quantity;
       verifiedPriceCount += quantity;
-    } else if (maxSingle !== null || maxGrok !== null) {
-      referencePrice = maxSingle ?? maxGrok;
+    } else if (maxSingle !== null) {
+      referencePrice = maxSingle;
       buybackTotal += referencePrice * quantity;
     } else noPrice += quantity;
     if (referencePrice !== null) {
@@ -211,7 +199,7 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
     const anchor = g.key === 'BOX' ? 'box' : g.key === 'パック' ? 'pack' : 'card';
     return '<section class="stock-category" id="stock-' + anchor + '">' +
       '<h3>' + esc(g.label) + '<small>' + esc(g.amount) + '点 · ' + esc(g.items.length) + 'ロット</small></h3>' +
-      (g.items.length ? g.items.map(l => inventoryCard(l, pickedByLot.get(l), offersByLot.get(l), grokByLot.get(l), singleByLot.get(l))).join('')
+      (g.items.length ? g.items.map(l => inventoryCard(l, pickedByLot.get(l), offersByLot.get(l), singleByLot.get(l))).join('')
         : '<p class="empty">このカテゴリーの在庫はありません。</p>') +
       '</section>';
   }).join('');
