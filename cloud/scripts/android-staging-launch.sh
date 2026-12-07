@@ -7,7 +7,7 @@ set -euo pipefail
 
 MODE="${1:-check}"
 BRANCH="build/cloudrun-firestore-foundation-20261103"
-STAGING_PROJECT_ID="project-8ff0bbc4-675d-4596-a8a"
+STAGING_PROJECT_ID="${TV2_STAGING_PROJECT_ID:?Set TV2_STAGING_PROJECT_ID in your private Cloud Shell environment}"
 STAGING_REGION="asia-northeast1"
 STAGING_SERVICE="toreca-vault-staging"
 if [[ "$MODE" != "check" && "$MODE" != "stage" ]]; then
