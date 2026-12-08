@@ -4,7 +4,7 @@
 No issue body, CLI option or environment variable can select a project, service,
 job, URL or command payload. This does not directly edit Sheets or Firestore.
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 import hashlib
 import json
 import os
@@ -36,6 +36,8 @@ def gcloud(*args):
     except (OSError, subprocess.TimeoutExpired):
         raise Blocked('gcloud unavailable or timed out')
     if result.returncode:
+        if 'PERMISSION_DENIED' in result.stderr or 'does not have permission' in result.stderr:
+            raise Blocked('permission denied')
         raise Blocked('gcloud command failed (permissions or project configuration)')
     return result.stdout.strip()
 
@@ -146,6 +148,37 @@ def delivery_evidence(job, service):
     return f'Scheduler reported HTTP: {http}; current Cloud Run readiness: {ready}'
 
 
+def request_log_summary(job, service_url):
+    status = job.get('status')
+    if not isinstance(status, dict) or not status.get('code'):
+        return 'Request log check: no recorded failure to inspect'
+    try:
+        when = datetime.fromisoformat(job['lastAttemptTime'].replace('Z', '+00:00'))
+        if when.tzinfo is None:
+            raise ValueError()
+        start = (when - timedelta(minutes=2)).isoformat()
+        end = (when + timedelta(minutes=2)).isoformat()
+    except (AttributeError, KeyError, OverflowError, TypeError, ValueError):
+        return 'Request log check: attempt time unavailable'
+    url = service_url.rstrip('/') + ENDPOINT
+    query = (f'resource.type="cloud_run_revision" AND resource.labels.service_name="{SERVICE}" '
+             f'AND resource.labels.location="{REGION}" AND log_id("run.googleapis.com/requests") '
+             f'AND httpRequest.requestMethod="POST" AND httpRequest.requestUrl={json.dumps(url)} '
+             f'AND timestamp>="{start}" AND timestamp<="{end}"')
+    try:
+        raw = gcloud('logging', 'read', query, '--project', PROJECT, '--limit=20',
+                     '--format=value(httpRequest.status)')
+    except Blocked as error:
+        return 'Request log check: ' + str(error)
+    codes = raw.splitlines()
+    if any(not re.fullmatch(r'[1-5][0-9]{2}', code) for code in codes):
+        return 'Request log check: unrecognized response'
+    if not codes:
+        return 'Request log check: no matching entries visible in the time window'
+    return 'Request log HTTP counts (up to 20): ' + ', '.join(
+        f'{code}={codes.count(code)}' for code in sorted(set(codes)))
+
+
 def run(mode):
     # An explicitly enabled retry is required; diagnostic checks stay read-only.
     # This opt-in must remain disabled until unsupported Intake command types
@@ -170,6 +203,7 @@ def run(mode):
     if mode == 'check':
         print(scheduler_attempt_summary(job))
         print(delivery_evidence(job, service))
+        print(request_log_summary(job, service['status']['url']))
         print('READ ONLY: no queue, Scheduler, Sheet or canonical writes attempted')
         return
     if disabled:

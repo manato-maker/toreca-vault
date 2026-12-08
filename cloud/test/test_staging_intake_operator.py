@@ -129,6 +129,22 @@ class OperatorContract(unittest.TestCase):
                              f'Scheduler reported HTTP: {expected}; current Cloud Run readiness: True')
         self.assertIn('readiness: unknown', mod.delivery_evidence({}, {}))
 
+    def test_failed_delivery_looks_up_only_bounded_endpoint_statuses(self):
+        job = dict(lastAttemptTime='2026-01-01T01:02:03Z', status={'code': 14})
+        with mock.patch.object(mod, 'gcloud', return_value='503\n503\n401') as cloud:
+            self.assertEqual(mod.request_log_summary(job, SERVICE['status']['url']),
+                             'Request log HTTP counts (up to 20): 401=1, 503=2')
+            args = cloud.call_args.args
+            self.assertEqual(args[:2], ('logging', 'read'))
+            for fragment in [mod.ENDPOINT, '01:00:03', '01:04:03', 'run.googleapis.com/requests']:
+                self.assertIn(fragment, args[2])
+            self.assertIn('--limit=20', args)
+            self.assertIn('--format=value(httpRequest.status)', args)
+        with mock.patch.object(mod, 'gcloud', return_value='private'):
+            self.assertIn('unrecognized response', mod.request_log_summary(job, SERVICE['status']['url']))
+        with mock.patch.object(mod, 'gcloud', side_effect=mod.Blocked('permission denied')):
+            self.assertIn('permission denied', mod.request_log_summary(job, SERVICE['status']['url']))
+
     def test_check_never_invokes_scheduler(self):
         calls = self._simulate('check', ['TV2_ENABLE_WRITES'])
         self.assertEqual(len(calls), 1)
