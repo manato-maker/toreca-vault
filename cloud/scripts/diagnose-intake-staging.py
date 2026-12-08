@@ -233,7 +233,7 @@ def check_reads(token, sheet):
             raise Blocked("invalid intake cursor position")
         next_row = int(raw)
         print("Cursor next row:", next_row, "new rows before cursor:", sum(n < next_row for n in pending))
-        audit_pending_receipts(token, sheet, base, pending)
+    audit_pending_receipts(token, sheet, base, pending)
     return True
 
 

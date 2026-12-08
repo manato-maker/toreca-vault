@@ -29,3 +29,7 @@ The intake processor checks queue command type and size before enqueueing each r
 ## 2026-12-08 — Diagnose pending intake beyond the first page
 
 The staging read-only diagnostic counts intake statuses in rows 2–1000 and checks the stored next row when present. For up to 50 new rows it compares the request's queue receipt to the source sheet and row and reports aggregate counts. A matching receipt confirms queue correlation only. Synthetic tests cover rows beyond the first page, absent queue records, unmatched receipts and missing request IDs. Staging execution requires the existing authorized operator identity. No deployment or live retry accompanies this change.
+
+## 2026-12-09 — Verify receipt checks when the cursor is absent
+
+The read-only diagnostic now checks pending receipts even when the cursor document is absent. It leaves the cursor position unknown. The diagnostic test covers this case, and the main CI test job now discovers the Python staging tests on every run. Local Python tests passed. This change is on the development branch and requires an authorized staging run for live verification.

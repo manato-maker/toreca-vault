@@ -109,12 +109,16 @@ class TestIntakeDiagnosis(unittest.TestCase):
             (200, {"values": [["queued", opaque], ["review", opaque],
                               ["new", opaque], ["v2-applied", opaque]]}),
             (200, {"name": "private-document-name"}),
+            (404, None),
+            (200, {"values": [["synthetic-request"]]}),
             (404, None)
         ]
         output = io.StringIO()
         with patch.object(probe, "api_request", side_effect=responses) as api, contextlib.redirect_stdout(output):
             self.assertTrue(probe.check_reads("sample-token", SHEET_ID))
-        self.assertEqual(api.call_count, 4)
+        self.assertEqual(api.call_count, 6)
+        self.assertIn("New rows checked: 1 of 1", output.getvalue())
+        self.assertNotIn("Cursor next row:", output.getvalue())
         self.assertEqual(api.call_args_list[0][0][1], "sample-token")
         self.assertTrue(all(call.kwargs.get("body") is None for call in api.call_args_list))
         self.assertNotIn(opaque, output.getvalue())
