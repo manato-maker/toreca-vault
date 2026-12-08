@@ -4,6 +4,7 @@
 No issue body, CLI option or environment variable can select a project, service,
 job, URL or command payload. This does not directly edit Sheets or Firestore.
 """
+from datetime import datetime
 import hashlib
 import json
 import os
@@ -112,6 +113,22 @@ def validate_serving_revision(revision):
     return audience, identity, disabled
 
 
+def scheduler_attempt_summary(job):
+    stamp = job.get('lastAttemptTime')
+    if not stamp:
+        return 'Last Scheduler attempt: not reported'
+    try:
+        when = datetime.fromisoformat(stamp.replace('Z', '+00:00'))
+        if when.tzinfo is None:
+            raise ValueError()
+    except (AttributeError, TypeError, ValueError):
+        return 'Last Scheduler attempt: invalid timestamp'
+    status = job.get('status')
+    code = status.get('code', 0) if isinstance(status, dict) else None
+    label = str(code) if type(code) is int and 0 <= code <= 16 else 'unknown'
+    return f'Last Scheduler attempt: {when.isoformat()} (RPC status {label})'
+
+
 def run(mode):
     # An explicitly enabled retry is required; diagnostic checks stay read-only.
     # This opt-in must remain disabled until unsupported Intake command types
@@ -134,6 +151,7 @@ def run(mode):
     print('PASS: existing Scheduler job targets the authenticated staging Intake endpoint')
     print('Writer gates: ' + ('all enabled' if not disabled else 'not all enabled'))
     if mode == 'check':
+        print(scheduler_attempt_summary(job))
         print('READ ONLY: no queue, Scheduler, Sheet or canonical writes attempted')
         return
     if disabled:

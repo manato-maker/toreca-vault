@@ -109,6 +109,15 @@ class OperatorContract(unittest.TestCase):
                 mod.run(mode)
             return cloud.call_args_list
 
+    def test_scheduler_attempt_reports_only_timestamp_and_numeric_rpc_status(self):
+        job = dict(lastAttemptTime='2026-01-01T01:02:03Z', status={'code': 7, 'message': 'private'})
+        self.assertEqual(mod.scheduler_attempt_summary(job),
+                         'Last Scheduler attempt: 2026-01-01T01:02:03+00:00 (RPC status 7)')
+        for status, expected in [({}, '0'), (None, 'unknown'), ({'code': 'private'}, 'unknown')]:
+            self.assertTrue(mod.scheduler_attempt_summary(dict(job, status=status)).endswith(f'(RPC status {expected})'))
+        self.assertIn('not reported', mod.scheduler_attempt_summary({}))
+        self.assertIn('invalid timestamp', mod.scheduler_attempt_summary(dict(job, lastAttemptTime='private')))
+
     def test_check_never_invokes_scheduler(self):
         calls = self._simulate('check', ['TV2_ENABLE_WRITES'])
         self.assertEqual(len(calls), 1)
