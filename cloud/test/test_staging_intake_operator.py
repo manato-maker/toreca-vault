@@ -138,6 +138,8 @@ class OperatorContract(unittest.TestCase):
             self.assertEqual(args[:2], ('logging', 'read'))
             for fragment in [mod.ENDPOINT, '01:00:03', '01:04:03', 'run.googleapis.com/requests']:
                 self.assertIn(fragment, args[2])
+            self.assertEqual(args[args.index('--view') + 1], 'tv-staging-request-status')
+            self.assertEqual(args[args.index('--bucket') + 1], '_Default')
             self.assertIn('--limit=20', args)
             self.assertIn('--format=value(httpRequest.status)', args)
         with mock.patch.object(mod, 'gcloud', return_value='private'):

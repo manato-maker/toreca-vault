@@ -33,3 +33,7 @@ The read-only staging check extracts an explicitly labelled HTTP code from the e
 ## 2026-12-09 — Scoped request-log check for failed staging delivery
 
 The metadata check can now summarize up to 20 existing Cloud Run HTTP response codes within two minutes either side of a failed Scheduler attempt. It filters on the verified staging service, region, POST method and exact intake URL. It does not grant permissions or run a worker. Tests exercise filtering, aggregation and access failure. The production data path is unchanged; log access must be verified in staging.
+
+## 2026-12-09 — View-scoped access for staging request diagnostics
+
+The operator now queries the named tv-staging-request-status view of the existing _Default log bucket. The administrator helper cloud/scripts/staging-request-log-view.sh defaults to preview, verifies the staging project and view filter before granting the existing checker view-level read access, and supports revocation. The view includes request metadata for all paths of the single staging intake service in asia-northeast1. The diagnostic additionally limits queries to the intake path and emits only HTTP status counts. The bucket location defaults to global; for another location set TV_STAGING_LOG_BUCKET_LOCATION for the helper and the matching GitHub environment variable for the check. No bucket or sink is provisioned. Offline validation covers scoped reads; the admin grant and live request-log read are pending.
