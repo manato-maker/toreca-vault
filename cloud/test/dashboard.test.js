@@ -81,6 +81,26 @@ test('pickup deadline creates no calendar event even when the result date is unk
   assert.doesNotMatch(december, /class="event"|<small>1件<\/small>/);
 });
 
+test('calendar HTTP route groups cross-month pickup under the announcement', async () => {
+  const record = { ...CURRENT, payload: { ...SNAPSHOT, lotteries: [{
+    product: 'テスト商品', store: 'テスト店舗', resultDate: '2026-11-30', receiveDeadline: '2026-12-02'
+  }] } };
+  await withDashboard({ async read() { return record; } }, async () => true, async base => {
+    const headers = { 'x-goog-iap-jwt-assertion': 'test-identity' };
+    const day = async date => {
+      const response = await fetch(base + '/app?view=calendar&month=' + date.slice(0, 7) + '&date=' + date, { headers });
+      assert.equal(response.status, 200);
+      return response.text();
+    };
+    const announcement = await day('2026-11-30');
+    assert.equal((announcement.match(/class="event"/g) || []).length, 1);
+    assert.match(announcement, /2026-11-30<\/span><span class="event-kind">当選発表日<\/span><span class="event-description">テスト商品<small>テスト店舗<\/small><small>受取期限 2026-12-02/);
+    const pickup = await day('2026-12-02');
+    assert.match(pickup, /この日に登録済み予定はありません/);
+    assert.doesNotMatch(pickup, /class="event"|id="history"/);
+  });
+});
+
 test('calendar empty dates remain selectable and month navigation clears the date filter', () => {
   const html = renderDashboard(SNAPSHOT, 2925, '2026-11', new Date('2026-11-13T04:00:00Z'),
     'all', '', '2026-11-21');

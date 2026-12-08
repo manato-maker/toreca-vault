@@ -43,3 +43,7 @@ Local verification passed for shell syntax, refusing a mismatched runtime accoun
 ## 2026-12-08 JST — Screenshot-free staging release checks
 
 Dashboard source pushes on the UI branch trigger the dashboard tests. The separate deploy job runs only when the repository variable TV_DASHBOARD_STAGING_DEPLOY_ENABLED is true and the dashboard-staging environment supplies its dedicated deploy identity (TV_DASHBOARD_WIF_PROVIDER and TV_DASHBOARD_DEPLOY_SA). Do not reuse the read-only intake operator. The release script now fails unless the revision returned by deployment is ready and serving all traffic. The workflow job statuses, including a skipped deploy, are the release record. Cloud Shell screenshots are unnecessary. Live deployment still requires the dedicated Cloud identity.
+
+## 2026-12-08 JST — Calendar HTTP acceptance check
+
+The dashboard verification job exercises both the announcement and next-month pickup dates through HTTP with a synthetic snapshot and test identity. It checks the required fields and single announcement entry and detects a duplicate pickup event. Local dashboard and valuation tests passed. This checks the application route before deployment. Cloud identity setup and authenticated staging readback are pending.
