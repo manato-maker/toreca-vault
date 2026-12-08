@@ -145,5 +145,29 @@ class TestIntakeDiagnosis(unittest.TestCase):
         self.assertNotIn("print(token)", source)
 
 
+
+class TestPendingReceiptAudit(unittest.TestCase):
+    def test_pending_rows_after_first_page_have_distinct_queue_outcomes(self):
+        sheet_hash = probe.hashlib.sha256(SHEET_ID.encode()).hexdigest()
+        match = {"fields": {"intakeReceipt": {"mapValue": {"fields": {
+            "rowNumber": {"integerValue": "62"}, "spreadsheetIdHash": {"stringValue": sheet_hash}
+        }}}}}
+        responses = [
+            (200, {"properties": {"title": probe.EXPECTED_SHEET_TITLE},
+                   "sheets": [{"properties": {"title": "Intake"}}]}),
+            (200, {"values": [[]] * 60 + [["new"]] * 4}),
+            (200, {}), (200, {"fields": {"nextRow": {"integerValue": "64"}}}),
+            (200, {"values": [["private-A"], ["private-B"], ["private-C"]]}),
+            (200, match), (404, None), (200, {})
+        ]
+        output = io.StringIO()
+        with patch.object(probe, "api_request", side_effect=responses) as api, contextlib.redirect_stdout(output):
+            self.assertTrue(probe.check_reads("token", SHEET_ID))
+        self.assertIn("new rows before cursor: 2", output.getvalue())
+        self.assertIn("{'matched': 1, 'missing': 1, 'uncorrelated': 1, 'missing_id': 1}", output.getvalue())
+        self.assertNotIn("private-", output.getvalue())
+        self.assertTrue(all(len(call.args) == 2 and not call.kwargs for call in api.call_args_list))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

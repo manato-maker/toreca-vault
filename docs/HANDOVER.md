@@ -25,3 +25,7 @@ The detailed operational handoff contains private owner data and is intentionall
 ## 2026-12-08 — Intake row validation
 
 The intake processor checks queue command type and size before enqueueing each row. Unsupported or oversized commands go to review with a stable reason code so subsequent valid rows can proceed. Queue infrastructure errors still interrupt processing for retry. The regression test covers both rejected inputs followed by a valid command and checks cursor advancement.
+
+## 2026-12-08 — Diagnose pending intake beyond the first page
+
+The staging read-only diagnostic counts intake statuses in rows 2–1000 and checks the stored next row when present. For up to 50 new rows it compares the request's queue receipt to the source sheet and row and reports aggregate counts. A matching receipt confirms queue correlation only. Synthetic tests cover rows beyond the first page, absent queue records, unmatched receipts and missing request IDs. Staging execution requires the existing authorized operator identity. No deployment or live retry accompanies this change.

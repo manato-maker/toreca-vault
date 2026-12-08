@@ -189,7 +189,7 @@ def check_reads(token, sheet):
     print("PASS: Cloud Run identity can read exact private Intake Sheet metadata")
 
     # No row bodies are printed, stored or copied into GitHub.
-    page = urllib.parse.quote("Intake!D2:G21", safe="")
+    page = urllib.parse.quote("Intake!D2:D1000", safe="")
     uri = ("https://sheets.googleapis.com/v4/spreadsheets/"
            + urllib.parse.quote(sheet, safe="") + "/values/" + page
            + "?valueRenderOption=UNFORMATTED_VALUE")
@@ -198,11 +198,14 @@ def check_reads(token, sheet):
         print("BLOCKED: Cloud Run identity cannot read Intake receipt rows; HTTP " + str(status))
         return False
     counts = {}
-    for values in result.get("values", []):
+    pending = []
+    for number, values in enumerate(result.get("values", []), start=2):
         status_value = str(values[0] if values else "").strip()
+        if status_value == "new":
+            pending.append(number)
         if status_value in ("new", "queued", "review", "v2-applied", "duplicate"):
             counts[status_value] = counts.get(status_value, 0) + 1
-    print("PASS: Intake receipt read is authorized (20-row sample; status counts only)")
+    print("PASS: Intake receipt read is authorized (rows 2-1000; status counts only)")
     for key in ("new", "queued", "review", "v2-applied", "duplicate"):
         print("  " + key + ": " + str(counts.get(key, 0)))
 
@@ -217,14 +220,56 @@ def check_reads(token, sheet):
 
     cursor_id = hashlib.sha256(sheet.encode("utf-8")).hexdigest()
     cursor_uri = (base + "torecaVaultNewAppIntakeCursors/"
-                  + cursor_id + "?fields=name")
-    status, _ = api_request(cursor_uri, token)
+                  + cursor_id + "?mask.fieldPaths=nextRow")
+    status, cursor = api_request(cursor_uri, token)
     if status not in (200, 404):
         print("BLOCKED: Cloud Run identity cannot read Firestore intake cursor; HTTP " + str(status))
         return False
     print("PASS: Firestore Intake cursor is readable" if status == 200
           else "REVIEW: cursor does not exist; verify initialization (404)")
+    if status == 200:
+        raw = (cursor or {}).get("fields", {}).get("nextRow", {}).get("integerValue", "")
+        if not isinstance(raw, str) or not raw.isascii() or not raw.isdigit() or len(raw) > 6 or not 2 <= int(raw) <= 100002:
+            raise Blocked("invalid intake cursor position")
+        next_row = int(raw)
+        print("Cursor next row:", next_row, "new rows before cursor:", sum(n < next_row for n in pending))
+        audit_pending_receipts(token, sheet, base, pending)
     return True
+
+
+def audit_pending_receipts(token, sheet, base, pending):
+    sample = pending[:50]
+    if not sample:
+        return
+    first, last = sample[0], sample[-1]
+    span = urllib.parse.quote(f"Intake!A{first}:A{last}", safe="")
+    url = "https://sheets.googleapis.com/v4/spreadsheets/" + urllib.parse.quote(sheet, safe="")
+    status, page = api_request(url + "/values/" + span, token)
+    if status != 200 or not isinstance(page, dict):
+        raise Blocked("pending request IDs could not be read")
+    ids = page.get("values", [])
+    sheet_hash = hashlib.sha256(sheet.encode()).hexdigest()
+    totals = dict(matched=0, missing=0, uncorrelated=0, missing_id=0)
+    for number in sample:
+        offset = number - first
+        cells = ids[offset] if offset < len(ids) else []
+        request_id = str(cells[0]).strip() if cells else ""
+        if not request_id:
+            totals["missing_id"] += 1
+            continue
+        key = hashlib.sha256(request_id.encode()).hexdigest()
+        uri = base + "torecaVaultV2/commandQueue/commands/" + key
+        status, data = api_request(uri + "?mask.fieldPaths=intakeReceipt.rowNumber&mask.fieldPaths=intakeReceipt.spreadsheetIdHash", token)
+        if status == 404:
+            totals["missing"] += 1
+            continue
+        if status != 200 or not isinstance(data, dict):
+            raise Blocked("queue receipt lookup failed")
+        receipt = data.get("fields", {}).get("intakeReceipt", {}).get("mapValue", {}).get("fields", {})
+        matches = (receipt.get("rowNumber", {}).get("integerValue") == str(number)
+                   and receipt.get("spreadsheetIdHash", {}).get("stringValue") == sheet_hash)
+        totals["matched" if matches else "uncorrelated"] += 1
+    print("New rows checked:", len(sample), "of", len(pending), "queue receipt counts:", totals)
 
 
 def current_error_count():
