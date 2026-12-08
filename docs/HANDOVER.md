@@ -21,3 +21,7 @@ Toreca Vault is being developed as a private, owner-operated inventory and trans
 The staging intake implementation is not yet verified as a complete live path from a normal chat report through the private intake, queue, canonical readback, and dashboard. Treat any item without a verified canonical readback as pending or under review.
 
 The detailed operational handoff contains private owner data and is intentionally maintained outside this public repository.
+
+## 2026-12-08 — Intake row validation
+
+The intake processor checks queue command type and size before enqueueing each row. Unsupported or oversized commands go to review with a stable reason code so subsequent valid rows can proceed. Queue infrastructure errors still interrupt processing for retry. The regression test covers both rejected inputs followed by a valid command and checks cursor advancement.

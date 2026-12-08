@@ -47,7 +47,7 @@ function normalizeBusinessEventKey(value) {
   return key;
 }
 
-function validateCommand(requestId, command) {
+export function validateQueueCommand(requestId, command) {
   if (typeof requestId !== 'string' || !requestId.trim() || requestId.length > 200) {
     throw new TypeError('requestId must be a non-empty string of at most 200 characters');
   }
@@ -57,9 +57,13 @@ function validateCommand(requestId, command) {
   if (String(command.requestId || '').trim() !== requestId.trim()) {
     throw new TypeError('requestId does not match command');
   }
-  if (!ALLOWED_TYPES.has(String(command.type || ''))) throw new TypeError('unsupported command type');
+  if (!ALLOWED_TYPES.has(String(command.type || ''))) {
+    throw Object.assign(new TypeError('unsupported command type'), { reasonCode: 'unsupported-command-type' });
+  }
   const bytes = Buffer.byteLength(JSON.stringify(command), 'utf8');
-  if (bytes > MAX_COMMAND_BYTES) throw new RangeError('command exceeds the 20000-byte limit');
+  if (bytes > MAX_COMMAND_BYTES) {
+    throw Object.assign(new RangeError('command exceeds the 20000-byte limit'), { reasonCode: 'command-too-large' });
+  }
 }
 
 function safeNow(now) {
@@ -80,7 +84,7 @@ export function createFirestoreCommandQueue(db, collectionPath = 'torecaVaultV2/
   return {
     async enqueue({ requestId, command, businessEventKey, intakeReceipt: intakeReceiptInput, now = Date.now() }) {
       safeNow(now);
-      validateCommand(requestId, command);
+      validateQueueCommand(requestId, command);
       const ref = refFor(requestId);
       const payloadHash = createHash('sha256').update(canonicalJson(command)).digest('hex');
       const normalizedEventKey = normalizeBusinessEventKey(businessEventKey);

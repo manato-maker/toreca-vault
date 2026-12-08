@@ -235,3 +235,23 @@ test('a retry after queue acceptance but before Sheets receipt does not mislabel
   });
   assert.equal(provider.sourceIds[0], command.requestId);
 });
+
+test('unsupported and oversized sheet commands go to review without blocking the next valid row', async () => {
+  const commands = [
+    { requestId: 'sample-unknown', type: 'unknown' },
+    { requestId: 'sample-large', type: 'purchase', memo: 'あ'.repeat(7000) },
+    { requestId: 'sample-sale', type: 'sale-aggregate' }
+  ];
+  const provider = fakeProvider(commands.map((command, index) =>
+    row(command.requestId, command, '', 'new', index + 2)));
+  const accepted = [];
+  const cursorStore = fakeCursorStore();
+  const run = createGoogleSheetsIntakeProcessor({ provider, spreadsheetId, cursorStore,
+    queue: { async enqueue({ requestId }) { accepted.push(requestId); return { accepted: true }; } }
+  });
+  assert.deepEqual(await run(), { seen: 3, enqueued: 1, duplicate: 0, review: 2, skipped: 0 });
+  assert.deepEqual(accepted, ['sample-sale']);
+  assert.deepEqual(provider.receipts.map(r => r.resultCode),
+    ['unsupported-command-type', 'command-too-large', 'accepted']);
+  assert.equal(cursorStore.current(), 5);
+});

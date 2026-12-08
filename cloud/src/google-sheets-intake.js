@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { validateQueueCommand } from './firestore-command-queue.js';
 import { createLotteryBusinessEventKey } from './business-event-identity.js';
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{1,120}$/;
@@ -114,6 +115,7 @@ export function parseGoogleSheetsIntakeRow(row) {
   if (String(command.requestId || '').trim() !== requestId) {
     throw Object.assign(new Error('request ID does not match the command'), { reasonCode: 'request-id-mismatch' });
   }
+  validateQueueCommand(requestId, command);
   const identity = parseJsonCell(row.values?.[2], 'business event identity', true);
   return { requestId, command, ...parseIdentity(identity, command, requestId) };
 }
