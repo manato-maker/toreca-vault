@@ -8,6 +8,7 @@ from datetime import datetime
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from urllib.parse import urlsplit
@@ -129,6 +130,22 @@ def scheduler_attempt_summary(job):
     return f'Last Scheduler attempt: {when.isoformat()} (RPC status {label})'
 
 
+def delivery_evidence(job, service):
+    status = job.get('status')
+    message = status.get('message') if isinstance(status, dict) else None
+    # Only accept explicitly labelled codes, never emit the provider message.
+    codes = set(re.findall(
+        r'\b(?:original HTTP response code number|HTTP response code|HTTP status(?: code)?)\s*[:=]?\s*([1-5][0-9]{2}|0)\b',
+        message if isinstance(message, str) else '', re.IGNORECASE))
+    http = codes.pop() if len(codes) == 1 else 'unknown'
+    if http == '0':
+        http = 'no HTTP code reported'
+    conditions = (service.get('status') or {}).get('conditions') or []
+    readiness = [c.get('status') for c in conditions if isinstance(c, dict) and c.get('type') == 'Ready']
+    ready = readiness[0] if len(readiness) == 1 and readiness[0] in ('True', 'False') else 'unknown'
+    return f'Scheduler reported HTTP: {http}; current Cloud Run readiness: {ready}'
+
+
 def run(mode):
     # An explicitly enabled retry is required; diagnostic checks stay read-only.
     # This opt-in must remain disabled until unsupported Intake command types
@@ -152,6 +169,7 @@ def run(mode):
     print('Writer gates: ' + ('all enabled' if not disabled else 'not all enabled'))
     if mode == 'check':
         print(scheduler_attempt_summary(job))
+        print(delivery_evidence(job, service))
         print('READ ONLY: no queue, Scheduler, Sheet or canonical writes attempted')
         return
     if disabled:
