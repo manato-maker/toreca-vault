@@ -165,8 +165,12 @@ def request_log_summary(job, service_url):
              f'AND resource.labels.location="{REGION}" AND log_id("run.googleapis.com/requests") '
              f'AND httpRequest.requestMethod="POST" AND httpRequest.requestUrl={json.dumps(url)} '
              f'AND timestamp>="{start}" AND timestamp<="{end}"')
+    location = os.environ.get('TV_STAGING_LOG_BUCKET_LOCATION') or 'global'
+    if not re.fullmatch(r'[a-z][a-z0-9-]{0,62}', location):
+        return 'Request log check: invalid log bucket location'
     try:
         raw = gcloud('logging', 'read', query, '--project', PROJECT, '--limit=20',
+                     '--location', location, '--bucket', '_Default', '--view', 'tv-staging-request-status',
                      '--format=value(httpRequest.status)')
     except Blocked as error:
         return 'Request log check: ' + str(error)

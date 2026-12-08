@@ -49,6 +49,8 @@ jobs:
           service_account: ${{ vars.TV_STAGING_OPERATOR_SA }}
       - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
       - name: Validate staging target (read only)
+        env:
+          TV_STAGING_LOG_BUCKET_LOCATION: ${{ vars.TV_STAGING_LOG_BUCKET_LOCATION }}
         shell: bash
         run: |
           set -euo pipefail
