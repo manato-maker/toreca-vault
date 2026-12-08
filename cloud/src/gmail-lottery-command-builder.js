@@ -4,7 +4,8 @@ const FIELD_PATTERNS = {
   store: /^\s*(?:[・●*]\s*)?(?:店舗名|応募店舗|販売店|ショップ名|ストア名|store(?:\s*name)?)\s*[:：]\s*(.{1,120}?)\s*$/i,
   title: /^\s*(?:[・●*]\s*)?(?:商品名|対象商品|抽選商品)\s*[:：]\s*(.{1,200}?)\s*$/i,
   applicationDate: /^\s*(?:[・●*]\s*)?(?:応募日|申込日|申込年月日|application\s*date)\s*[:：]\s*(\d{4}-\d{2}-\d{2})\s*$/i,
-  resultDate: /^\s*(?:[・●*]\s*)?(?:抽選結果日|結果発表日|結果日)\s*[:：]\s*(\d{4}-\d{2}-\d{2})\s*$/i,
+  resultDate: /^\s*(?:[・●*]\s*)?(?:当選発表日|抽選結果発表日|抽選結果日|結果発表日|結果日)\s*[:：]\s*(.*?)\s*$/i,
+  receiveDeadline: /^\s*(?:[・●*]\s*)?(?:受取期限日?|受け取り期限日?)\s*[:：]\s*(.*?)\s*$/i,
   resultStatus: /^\s*(?:[・●*]\s*)?(?:抽選結果|当落|結果)\s*[:：]\s*(当選|落選)\s*$/,
   owner: /^\s*(?:[・●*]\s*)?(?:応募者|申込者|名義|owner)\s*[:：]\s*(.{1,80}?)\s*$/i
 };
@@ -43,23 +44,31 @@ export function buildGmailLotteryCommandDraft({ kind, subject = '', text = '', r
   const retailerKey = storeLabel ? retailerMap.get(normAlias(storeLabel)) : null;
   if (!applicationId || !retailerKey || !title) return null;
 
+  const calendarDates = {};
+  for (const field of ['resultDate', 'receiveDeadline']) {
+    const pattern = FIELD_PATTERNS[field];
+    if (!lines.some(line => pattern.test(line))) continue;
+    const value = uniqueLabel(lines, pattern);
+    if (!value || !isoDate(value)) return null;
+    calendarDates[field] = value;
+  }
   const businessEventIdentity = { retailerKey, applicationId };
   if (kind === 'application') {
     const applicationDate = uniqueLabel(lines, FIELD_PATTERNS.applicationDate);
     if (!applicationDate || !isoDate(applicationDate)) return null;
     const owner = uniqueLabel(lines, FIELD_PATTERNS.owner);
     return {
-      command: { type: 'lottery', title, store: storeLabel, status: '応募済', applicationDate, ...(owner ? { owner } : {}) },
+      command: { type: 'lottery', title, store: storeLabel, status: '応募済', applicationDate, ...calendarDates, ...(owner ? { owner } : {}) },
       businessEventIdentity
     };
   }
 
-  const resultDate = uniqueLabel(lines, FIELD_PATTERNS.resultDate);
+  const resultDate = calendarDates.resultDate;
   const status = uniqueLabel(lines, FIELD_PATTERNS.resultStatus);
-  if (!resultDate || !isoDate(resultDate) || !status) return null;
+  if (!resultDate || !status) return null;
   const owner = uniqueLabel(lines, FIELD_PATTERNS.owner);
   return {
-    command: { type: 'lottery-result-exact', title, store: storeLabel, status, resultDate, ...(owner ? { owner } : {}) },
+    command: { type: 'lottery-result-exact', title, store: storeLabel, status, ...calendarDates, ...(owner ? { owner } : {}) },
     businessEventIdentity
   };
 }

@@ -385,3 +385,16 @@ test('owner inventory count rejects duplicate normalized products and invalid qu
     assert.equal(state.transactions.length, 0);
   }
 });
+
+test('winning notification updates the existing pickup deadline and omission preserves it', () => {
+  const identity = { title: '商品A', store: '店舗A', owner: '本人' };
+  const app = run(emptyV2(), { ...identity, type: 'lottery', requestId: 'app', applicationDate: '2026-11-01' }).state;
+  const win = { ...identity, type: 'lottery-result-exact', status: '当選', resultDate: '2026-11-30', requestId: 'win' };
+  const updated = run(app, { ...win, receiveDeadline: '2026-12-02' }).state;
+  assert.equal(updated.lotteries.length, 1);
+  assert.equal(updated.lotteries[0].receiveDeadline, '2026-12-02');
+  assert.equal(run(updated, { ...win, requestId: 'confirmation' }).state.lotteries[0].receiveDeadline, '2026-12-02');
+  assert.throws(() => run(app, { ...win, receiveDeadline: 'unknown' }), /receiveDeadline/);
+  assert.throws(() => run(emptyV2(), { ...win, status: '落選', createConfirmedWinIfMissing: true,
+    evidenceType: 'chat-report', category: 'BOX', quantity: 1 }), /not found/);
+});

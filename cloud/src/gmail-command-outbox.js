@@ -4,7 +4,7 @@ import { createLotteryBusinessEventKey } from './business-event-identity.js';
 const KIND_TO_COMMAND = new Map([['application', 'lottery'], ['result', 'lottery-result-exact'], ['receipt', 'lottery-receipt']]);
 const COMMAND_FIELDS = new Map([
   ['application', new Set(['type', 'title', 'product', 'store', 'status', 'applicationDate', 'deadline', 'resultDate', 'receiveDeadline', 'owner', 'evidenceType'])],
-  ['result', new Set(['type', 'title', 'product', 'store', 'owner', 'status', 'resultDate'])],
+  ['result', new Set(['type', 'title', 'product', 'store', 'owner', 'status', 'resultDate', 'receiveDeadline'])],
   ['receipt', new Set(['type', 'title', 'product', 'store', 'owner', 'receivedDate', 'date'])]
 ]);
 const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) && !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`)) && new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value;
@@ -23,7 +23,8 @@ function validCommand(kind, draft) {
   if (draft.title && draft.product && draft.title.normalize('NFKC').trim() !== draft.product.normalize('NFKC').trim()) return false;
   if (kind === 'application') return ['応募済', '応募前'].includes(String(draft.status || '応募済'))
     && isDate(draft.applicationDate) && ['deadline', 'resultDate', 'receiveDeadline'].every((field) => !draft[field] || isDate(draft[field]));
-  if (kind === 'result') return ['当選', '落選'].includes(String(draft.status || '')) && isDate(draft.resultDate);
+  if (kind === 'result') return ['当選', '落選'].includes(String(draft.status || '')) && isDate(draft.resultDate)
+    && (!draft.receiveDeadline || isDate(draft.receiveDeadline));
   if (draft.receivedDate && draft.date && draft.receivedDate !== draft.date) return false;
   return isDate(draft.receivedDate || draft.date);
 }

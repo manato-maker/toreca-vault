@@ -44,3 +44,14 @@ test('unlabelled numbers, sender-like context, and oversized message data are ne
   assert.equal(buildGmailLotteryCommandDraft({ kind: 'application', text: 'x'.repeat(600_000), retailerAliases }), null);
   assert.equal(buildGmailLotteryCommandDraft({ kind: 'receipt', text: '不明', retailerAliases }), null);
 });
+
+test('application and result mail retain explicit announcement and pickup dates', () => {
+  const text = '応募番号: APP-123\n店舗名: トレカショップA\n商品名: 商品A\n応募日: 2026-11-01\n当選発表日: 2026-11-30\n受け取り期限日: 2026-12-02\n抽選結果: 当選';
+  for (const kind of ['application', 'result']) {
+    const build = body => buildGmailLotteryCommandDraft({ kind, text: body, retailerAliases });
+    assert.equal(build(text).command.receiveDeadline, '2026-12-02');
+    assert.equal(build(text).command.resultDate, '2026-11-30');
+    assert.equal(build(text + '\n受取期限: 2026-12-03'), null);
+    assert.equal(build(text.replace('2026-12-02', '2026-02-30')), null);
+  }
+});

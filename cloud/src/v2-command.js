@@ -558,7 +558,7 @@ function applyLotteryResult(state, command, requestId, mutationId, now) {
     const category = String(command.category || '').trim();
     const quantity = Number(command.quantity);
     const evidenceType = String(command.evidenceType || '');
-    if (command.createConfirmedWinIfMissing !== true
+    if (status !== '当選' || command.createConfirmedWinIfMissing !== true
       || !['screenshot', 'chat-report'].includes(evidenceType)
       || !title || !product || !store || !owner
       || !CATEGORIES.has(category)
@@ -609,6 +609,7 @@ function applyLotteryResult(state, command, requestId, mutationId, now) {
   if (status === '落選' && (item.status === '購入済' || item.receiptStatus === '受取済み')) throw new Error('cannot mark a purchased or received lottery as lost');
   if (!(status === '当選' && (item.status === '購入済' || item.receiptStatus === '受取済み'))) item.status = status;
   item.resultDate = resultDate;
+  if (status === '当選' && command.receiveDeadline) item.receiveDeadline = commandDate(command, 'receiveDeadline');
   if (status === '落選' && item.receiptStatus !== '受取済み') {
     item.receiptStatus = '対象外';
     item.receivedDate = '';
