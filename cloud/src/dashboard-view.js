@@ -33,11 +33,15 @@ function eventsFor(lotteries) {
     const deadline = date(lottery.deadline);
     if (deadline) events.push({ date: deadline, kind: '応募締切', label, store });
 
-    const resultDates = new Set([date(lottery.resultDate)]);
-    for (const result of Array.isArray(lottery.resultDates) ? lottery.resultDates : []) {
-      resultDates.add(date(typeof result === 'string' ? result : result?.date));
+    const primaryDate = date(lottery.resultDate);
+    const resultDates = new Set([primaryDate]);
+    const resolved = ['当選', '落選', '購入済'].includes(lottery.status);
+    if ((!resolved || !primaryDate) && Array.isArray(lottery.resultDates)) {
+      for (const result of lottery.resultDates) {
+        resultDates.add(date(typeof result === 'string' ? result : result?.date));
+      }
     }
-    const receiveDeadline = date(lottery.receiveDeadline);
+    const receiveDeadline = lottery.status === '落選' ? '' : date(lottery.receiveDeadline);
     for (const resultDate of resultDates) {
       if (resultDate) events.push({ date: resultDate, kind: '当選発表日', label, store, receiveDeadline });
     }

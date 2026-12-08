@@ -47,3 +47,7 @@ Dashboard source pushes on the UI branch trigger the dashboard tests. The separa
 ## 2026-12-08 JST — Calendar HTTP acceptance check
 
 The dashboard verification job exercises both the announcement and next-month pickup dates through HTTP with a synthetic snapshot and test identity. It checks the required fields and single announcement entry and detects a duplicate pickup event. Local dashboard and valuation tests passed. This checks the application route before deployment. Cloud identity setup and authenticated staging readback are pending.
+
+## 2026-12-08 JST — Multiple announcement rounds
+
+The dashboard now follows the existing calendar rule for completed lottery results. With a recorded primary date, won, lost and purchased entries appear on that result date only. Pending applications retain their distinct recorded rounds. A loss has no actionable pickup deadline. The dashboard tests cover cross-month deadlines and all four statuses. Live rollout and canonical sale readback still require their respective Cloud identities.

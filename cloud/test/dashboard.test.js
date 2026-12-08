@@ -101,6 +101,23 @@ test('calendar HTTP route groups cross-month pickup under the announcement', asy
   });
 });
 
+test('multi-round lotteries show scheduled rounds until the recorded result is known', () => {
+  const lottery = { product: 'テスト商品', store: 'テスト店舗', resultDate: '2026-11-28',
+    resultDates: ['2026-11-20', { date: '2026-11-28' }], receiveDeadline: '2026-12-02' };
+  const events = status => {
+    const page = renderDashboard({ ...SNAPSHOT, lotteries: [{ ...lottery, status }] },
+      1, '2026-11', new Date(), 'all', '', '', 'calendar');
+    return [...page.matchAll(/<div class="event">(.+?)<\/div>/g)].map(match => match[1]);
+  };
+  assert.equal(events('応募済').length, 2);
+  for (const status of ['当選', '購入済', '落選']) {
+    const rows = events(status);
+    assert.equal(rows.length, 1);
+    assert.match(rows[0], /2026-11-28/);
+    assert.equal(rows[0].includes('受取期限 2026-12-02'), status !== '落選');
+  }
+});
+
 test('calendar empty dates remain selectable and month navigation clears the date filter', () => {
   const html = renderDashboard(SNAPSHOT, 2925, '2026-11', new Date('2026-11-13T04:00:00Z'),
     'all', '', '2026-11-21');
