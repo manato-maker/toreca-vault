@@ -51,3 +51,7 @@ The dashboard verification job exercises both the announcement and next-month pi
 ## 2026-12-08 JST — Multiple announcement rounds
 
 The dashboard now follows the existing calendar rule for completed lottery results. With a recorded primary date, won, lost and purchased entries appear on that result date only. Pending applications retain their distinct recorded rounds. A loss has no actionable pickup deadline. The dashboard tests cover cross-month deadlines and all four statuses. Live rollout and canonical sale readback still require their respective Cloud identities.
+
+## 2026-12-08 JST — Private sale readback
+
+The local staging operator can pass a private JSON lookup with requestIds, date, store and total on stdin to cloud/scripts/check-staging-sale.js. It reads the staging canonical snapshot and reports its revision, exact linked sale count, linked conflicts, and other same-date/store/total candidates. Counts are evidence for review and never trigger a write. Missing snapshot or inaccessible Firestore exits unsuccessfully. Keep real inputs and output out of public workflows. CI runs the check against synthetic transactions only. A live lookup was attempted but no canonical read succeeded; the sale remains unverified.

@@ -6,6 +6,8 @@ on:
       - '.github/workflows/dashboard-staging.yml'
       - 'cloud/src/**'
       - 'cloud/test/dashboard.test.js'
+      - 'cloud/test/staging-sale-readback.test.js'
+      - 'cloud/scripts/check-staging-sale.js'
       - 'cloud/scripts/update-dashboard-staging.sh'
       - 'cloud/Dockerfile.dashboard'
       - 'cloud/package*.json'
@@ -26,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci --prefix cloud --ignore-scripts
-      - run: node --test cloud/test/dashboard.test.js cloud/test/buyback-quotes.test.js
+      - run: node --test cloud/test/dashboard.test.js cloud/test/buyback-quotes.test.js cloud/test/staging-sale-readback.test.js
       - run: bash -n cloud/scripts/update-dashboard-staging.sh
 
   deploy:
