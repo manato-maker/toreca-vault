@@ -29,3 +29,7 @@ The read-only operator reports the recorded last attempt time and numeric RPC st
 ## 2026-12-09 — Distinguish Scheduler HTTP evidence from service readiness
 
 The read-only staging check extracts an explicitly labelled HTTP code from the existing job status when available and reports the service's current Ready condition separately. No additional cloud reads or IAM permissions are required. Missing or conflicting codes remain unknown. Offline tests cover missing status, conflicts, zero and safe output. Neither field establishes individual intake receipt status.
+
+## 2026-12-09 — Scoped request-log check for failed staging delivery
+
+The metadata check can now summarize up to 20 existing Cloud Run HTTP response codes within two minutes either side of a failed Scheduler attempt. It filters on the verified staging service, region, POST method and exact intake URL. It does not grant permissions or run a worker. Tests exercise filtering, aggregation and access failure. The production data path is unchanged; log access must be verified in staging.
