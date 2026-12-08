@@ -21,3 +21,7 @@ Toreca Vault is being developed as a private, owner-operated inventory and trans
 The staging intake implementation is not yet verified as a complete live path from a normal chat report through the private intake, queue, canonical readback, and dashboard. Treat any item without a verified canonical readback as pending or under review.
 
 The detailed operational handoff contains private owner data and is intentionally maintained outside this public repository.
+
+## 2026-12-09 — Staging Scheduler attempt visibility
+
+The read-only operator reports the recorded last attempt time and numeric RPC status from its existing Scheduler metadata read. Missing status is reported as unknown. No provider message or transaction data is logged. Offline tests cover absent and malformed fields and the check-only invocation path. A Scheduler result alone does not confirm receipt or canonical application. Live data verification is pending.
