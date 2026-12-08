@@ -118,6 +118,17 @@ class OperatorContract(unittest.TestCase):
         self.assertIn('not reported', mod.scheduler_attempt_summary({}))
         self.assertIn('invalid timestamp', mod.scheduler_attempt_summary(dict(job, lastAttemptTime='private')))
 
+    def test_delivery_evidence_exposes_only_explicit_codes_and_current_readiness(self):
+        service = {'status': {'conditions': [{'type': 'Ready', 'status': 'True', 'message': 'private'}]}}
+        for message, expected in [
+                ('private: Original HTTP response code number = 503', '503'),
+                ('Original HTTP response code number = 0', 'no HTTP code reported'),
+                ('private 503', 'unknown'), ('HTTP status code: 5030', 'unknown'),
+                ('HTTP status 401; HTTP status 503', 'unknown'), (None, 'unknown')]:
+            self.assertEqual(mod.delivery_evidence({'status': {'message': message}}, service),
+                             f'Scheduler reported HTTP: {expected}; current Cloud Run readiness: True')
+        self.assertIn('readiness: unknown', mod.delivery_evidence({}, {}))
+
     def test_check_never_invokes_scheduler(self):
         calls = self._simulate('check', ['TV2_ENABLE_WRITES'])
         self.assertEqual(len(calls), 1)

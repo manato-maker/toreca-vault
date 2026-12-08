@@ -25,3 +25,7 @@ The detailed operational handoff contains private owner data and is intentionall
 ## 2026-12-09 — Staging Scheduler attempt visibility
 
 The read-only operator reports the recorded last attempt time and numeric RPC status from its existing Scheduler metadata read. Missing status is reported as unknown. No provider message or transaction data is logged. Offline tests cover absent and malformed fields and the check-only invocation path. A Scheduler result alone does not confirm receipt or canonical application. Live data verification is pending.
+
+## 2026-12-09 — Distinguish Scheduler HTTP evidence from service readiness
+
+The read-only staging check extracts an explicitly labelled HTTP code from the existing job status when available and reports the service's current Ready condition separately. No additional cloud reads or IAM permissions are required. Missing or conflicting codes remain unknown. Offline tests cover missing status, conflicts, zero and safe output. Neither field establishes individual intake receipt status.
