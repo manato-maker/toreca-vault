@@ -6,6 +6,7 @@ on:
       - '.github/workflows/dashboard-staging.yml'
       - 'cloud/src/**'
       - 'cloud/test/dashboard.test.js'
+      - 'cloud/test/calendar-mobile.cjs'
       - 'cloud/test/staging-sale-readback.test.js'
       - 'cloud/scripts/check-staging-sale.js'
       - 'cloud/scripts/update-dashboard-staging.sh'
@@ -29,6 +30,10 @@ jobs:
           persist-credentials: false
       - run: npm ci --prefix cloud --ignore-scripts
       - run: node --test cloud/test/dashboard.test.js cloud/test/buyback-quotes.test.js cloud/test/staging-sale-readback.test.js
+      - name: Verify mobile calendar touch navigation
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tv-browser" --no-audit --no-fund --ignore-scripts playwright-core@1.56.1
+          NODE_PATH="$RUNNER_TEMP/tv-browser/node_modules" node --test cloud/test/calendar-mobile.cjs
       - run: bash -n cloud/scripts/update-dashboard-staging.sh
 
   deploy:
