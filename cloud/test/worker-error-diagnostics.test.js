@@ -15,6 +15,10 @@ test('intake diagnostics categorizes known Sheet/Firestore errors without any ra
     [new Error('intake receipt transition would overwrite a finalized or unexpected row'), 'sheets-receipt-conflict'],
     [new Error('7 PERMISSION_DENIED from firestore'), 'firestore-permission'],
     [new Error('FAILED_PRECONDITION: The query requires an index'), 'firestore-index'],
+    [new Error('Google Sheets returned an invalid row page'), 'sheets-response'],
+    [new Error('Google Sheets returned an invalid row sequence'), 'sheets-response'],
+    [new Error('Google Sheets intake cursor changed during processing'), 'intake-cursor'],
+    [new Error('command queue returned an invalid intake receipt page'), 'intake-correlated-queue'],
     [new Error('unknown backend message containing private things'), 'unclassified']
   ];
   for (const [error, expected] of cases) {

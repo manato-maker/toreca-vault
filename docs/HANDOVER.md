@@ -37,3 +37,7 @@ The read-only diagnostic now checks pending receipts even when the cursor docume
 ## 2026-12-09 — Preserve lottery calendar dates from intake
 
 Explicit labelled announcement and pickup dates pass through Gmail draft creation and the outbox. A win updates the pickup deadline on its matching application. Missing deadline labels preserve the existing value; conflicting or invalid labelled dates require review. A loss cannot create a missing application as a win. Covered with synthetic mail and canonical-state tests. Live staging delivery requires authorized deployment and readback.
+
+## 2026-12-09 — Classify intake progress and page errors
+
+Four exceptions from the intake and receipt workers now map to existing diagnostic codes. These cover unexpected row pages, invalid row order, a concurrently advanced cursor, and an invalid receipt page. The diagnostic suite passed locally, including privacy and unknown-error checks. This development change has not been deployed and cannot reclassify historical logs.

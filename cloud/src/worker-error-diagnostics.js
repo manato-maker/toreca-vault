@@ -11,10 +11,10 @@ const ERROR_REASONS = Object.freeze({
   'sheets-rate-limit': /Google Sheets[^]*?HTTP 429/i,
   'sheets-upstream': /Google Sheets[^]*?HTTP 5\d\d/i,
   'sheets-wrong-target': /(?:configured spreadsheet is not the dedicated new-app intake sheet|Google Sheets intake header does not match the dedicated schema)/i,
-  'sheets-response': /(?:Google Sheets returned invalid JSON|Google Sheets returned a malformed row|Google Sheets returned more rows than requested|Google Sheets response is too large)/i,
+  'sheets-response': /(?:Google Sheets returned invalid JSON|Google Sheets returned a malformed row|Google Sheets returned an invalid row (?:page|sequence)|Google Sheets returned more rows than requested|Google Sheets response is too large)/i,
   'sheets-receipt-conflict': /(?:intake row request ID changed before receipt write|intake receipt transition would overwrite|intake receipt changed since finalization|intake receipt readback did not match)/i,
-  'intake-cursor': /(?:Google Sheets intake cursor is invalid|stored Sheets intake cursor|nextRow must advance the cursor)/i,
-  'intake-correlated-queue': /(?:invalid intake receipt reference|intake queue correlation did not match|final intake receipt could not be recorded)/i,
+  'intake-cursor': /(?:Google Sheets intake cursor is invalid|Google Sheets intake cursor changed during processing|stored Sheets intake cursor|nextRow must advance the cursor)/i,
+  'intake-correlated-queue': /(?:invalid intake receipt (?:reference|page)|intake queue correlation did not match|final intake receipt could not be recorded)/i,
   'firestore-permission': /(?:PERMISSION_DENIED|Missing or insufficient permissions|7 PERMISSION_DENIED)/i,
   'firestore-index': /(?:FAILED_PRECONDITION|requires an index|The query requires an index)/i,
   'google-api-timeout': /(?:AbortError|TimeoutError|The operation was aborted|deadline exceeded)/i
