@@ -171,16 +171,41 @@ def request_log_summary(job, service_url):
     try:
         raw = gcloud('logging', 'read', query, '--project', PROJECT, '--limit=20',
                      '--location', location, '--bucket', '_Default', '--view', 'tv-staging-request-status',
-                     '--format=value(httpRequest.status)')
+                     '--format=json(httpRequest.status,textPayload)')
     except Blocked as error:
         return 'Request log check: ' + str(error)
-    codes = raw.splitlines()
-    if any(not re.fullmatch(r'[1-5][0-9]{2}', code) for code in codes):
+    try:
+        rows = json.loads(raw)
+    except ValueError:
         return 'Request log check: unrecognized response'
-    if not codes:
+    if not isinstance(rows, list) or len(rows) > 20:
+        return 'Request log check: unrecognized response'
+    if not rows:
         return 'Request log check: no matching entries visible in the time window'
-    return 'Request log HTTP counts (up to 20): ' + ', '.join(
+    codes, reasons = [], []
+    signatures = {
+        'no available instance': 'no-instance',
+        'malformed or connection to the instance had an error': 'response-or-connection-error',
+        'instance could not start': 'startup-failure',
+        'maximum container instance memory': 'memory-limit',
+    }
+    for row in rows:
+        http = row.get('httpRequest') if isinstance(row, dict) else None
+        code = str(http.get('status')) if isinstance(http, dict) else ''
+        if not re.fullmatch(r'[1-5][0-9]{2}', code):
+            return 'Request log check: unrecognized response'
+        codes.append(code)
+        if code.startswith('5'):
+            message = row.get('textPayload')
+            message = message.lower() if isinstance(message, str) else ''
+            reasons.append(next((label for phrase, label in signatures.items() if phrase in message),
+                                'unclassified' if message else 'no-explanation'))
+    summary = 'Request log HTTP counts (up to 20): ' + ', '.join(
         f'{code}={codes.count(code)}' for code in sorted(set(codes)))
+    if reasons:
+        summary += '; 5xx request-log categories: ' + ', '.join(
+            f'{label}={reasons.count(label)}' for label in sorted(set(reasons)))
+    return summary
 
 
 def run(mode):

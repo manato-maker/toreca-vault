@@ -37,3 +37,7 @@ The metadata check can now summarize up to 20 existing Cloud Run HTTP response c
 ## 2026-12-09 — View-scoped access for staging request diagnostics
 
 The operator now queries the named tv-staging-request-status view of the existing _Default log bucket. The administrator helper cloud/scripts/staging-request-log-view.sh defaults to preview, verifies the staging project and view filter before granting the existing checker view-level read access, and supports revocation. The view includes request metadata for all paths of the single staging intake service in asia-northeast1. The diagnostic additionally limits queries to the intake path and emits only HTTP status counts. The bucket location defaults to global; for another location set TV_STAGING_LOG_BUCKET_LOCATION for the helper and the matching GitHub environment variable for the check. No bucket or sink is provisioned. Offline validation covers scoped reads; the admin grant and live request-log read are pending.
+
+## 2026-12-09 — Classify known Cloud Run request-log explanations
+
+The existing bounded query also checks the optional request-log text for known instance availability, startup, memory or connection messages. Only fixed categories and counts are emitted. An absent or unmatched message does not identify the source of a 5xx. No additional permissions or API calls are required. Offline tests cover a known message with private content and a 503 without an explanation.

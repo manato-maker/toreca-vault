@@ -131,9 +131,11 @@ class OperatorContract(unittest.TestCase):
 
     def test_failed_delivery_looks_up_only_bounded_endpoint_statuses(self):
         job = dict(lastAttemptTime='2026-01-01T01:02:03Z', status={'code': 14})
-        with mock.patch.object(mod, 'gcloud', return_value='503\n503\n401') as cloud:
+        with mock.patch.object(mod, 'gcloud', return_value=mod.json.dumps([
+                {'httpRequest': {'status': 503}, 'textPayload': 'No available instance private-content'},
+                {'httpRequest': {'status': 503}}, {'httpRequest': {'status': 401}}])) as cloud:
             self.assertEqual(mod.request_log_summary(job, SERVICE['status']['url']),
-                             'Request log HTTP counts (up to 20): 401=1, 503=2')
+                             'Request log HTTP counts (up to 20): 401=1, 503=2; 5xx request-log categories: no-explanation=1, no-instance=1')
             args = cloud.call_args.args
             self.assertEqual(args[:2], ('logging', 'read'))
             for fragment in [mod.ENDPOINT, '01:00:03', '01:04:03', 'run.googleapis.com/requests']:
@@ -141,7 +143,7 @@ class OperatorContract(unittest.TestCase):
             self.assertEqual(args[args.index('--view') + 1], 'tv-staging-request-status')
             self.assertEqual(args[args.index('--bucket') + 1], '_Default')
             self.assertIn('--limit=20', args)
-            self.assertIn('--format=value(httpRequest.status)', args)
+            self.assertIn('--format=json(httpRequest.status,textPayload)', args)
         with mock.patch.object(mod, 'gcloud', return_value='private'):
             self.assertIn('unrecognized response', mod.request_log_summary(job, SERVICE['status']['url']))
         with mock.patch.object(mod, 'gcloud', side_effect=mod.Blocked('permission denied')):
