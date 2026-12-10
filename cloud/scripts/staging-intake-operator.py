@@ -148,7 +148,33 @@ def delivery_evidence(job, service):
     return f'Scheduler reported HTTP: {http}; current Cloud Run readiness: {ready}'
 
 
-def request_log_summary(job, service_url):
+def release_evidence(service, active_revision):
+    """Summarize release provenance without logging revision names or tag URLs."""
+    traffic = (service.get('status') or {}).get('traffic') or []
+    prefix = re.escape(SERVICE) + r'-git-([0-9a-f]{12})'
+
+    def source(revision):
+        match = re.fullmatch(prefix, revision) if isinstance(revision, str) else None
+        return match.group(1) if match else None
+
+    active_source = source(active_revision) or 'unknown'
+    candidates = [row for row in traffic if isinstance(row, dict) and row.get('tag') == 'chat-candidate']
+    candidate_state = 'not-tagged'
+    if candidates:
+        if len(candidates) != 1:
+            candidate_state = 'ambiguous-tag'
+        else:
+            candidate = candidates[0]
+            candidate_revision = candidate.get('revisionName')
+            if candidate_revision == active_revision or candidate.get('percent', 0) != 0:
+                candidate_state = 'serving-traffic'
+            else:
+                candidate_source = source(candidate_revision)
+                candidate_state = f'zero-traffic ({candidate_source})' if candidate_source else 'source-unverified'
+    return f'Release evidence: active source={active_source}; candidate={candidate_state}'
+
+
+def request_log_summary(job, service_url, active_revision):
     status = job.get('status')
     if not isinstance(status, dict) or not status.get('code'):
         return 'Request log check: no recorded failure to inspect'
@@ -171,7 +197,7 @@ def request_log_summary(job, service_url):
     try:
         raw = gcloud('logging', 'read', query, '--project', PROJECT, '--limit=20',
                      '--location', location, '--bucket', '_Default', '--view', 'tv-staging-request-status',
-                     '--format=json(httpRequest.status,textPayload)')
+                     '--format=json(httpRequest.status,textPayload,resource.labels.revision_name)')
     except Blocked as error:
         return 'Request log check: ' + str(error)
     try:
@@ -182,7 +208,7 @@ def request_log_summary(job, service_url):
         return 'Request log check: unrecognized response'
     if not rows:
         return 'Request log check: no matching entries visible in the time window'
-    codes, reasons = [], []
+    codes, reasons, failure_revisions = [], [], []
     signatures = {
         'no available instance': 'no-instance',
         'malformed or connection to the instance had an error': 'response-or-connection-error',
@@ -196,6 +222,15 @@ def request_log_summary(job, service_url):
             return 'Request log check: unrecognized response'
         codes.append(code)
         if code.startswith('5'):
+            resource = row.get('resource')
+            labels = resource.get('labels') if isinstance(resource, dict) else None
+            revision = labels.get('revision_name') if isinstance(labels, dict) else None
+            if revision == active_revision:
+                failure_revisions.append('current-serving')
+            elif isinstance(revision, str) and re.fullmatch(re.escape(SERVICE) + r'-[a-z0-9-]+', revision):
+                failure_revisions.append('other-staging-revision')
+            else:
+                failure_revisions.append('unknown')
             message = row.get('textPayload')
             message = message.lower() if isinstance(message, str) else ''
             reasons.append(next((label for phrase, label in signatures.items() if phrase in message),
@@ -205,6 +240,8 @@ def request_log_summary(job, service_url):
     if reasons:
         summary += '; 5xx request-log categories: ' + ', '.join(
             f'{label}={reasons.count(label)}' for label in sorted(set(reasons)))
+        summary += '; 5xx revision attribution: ' + ', '.join(
+            f'{label}={failure_revisions.count(label)}' for label in sorted(set(failure_revisions)))
     return summary
 
 
@@ -232,7 +269,8 @@ def run(mode):
     if mode == 'check':
         print(scheduler_attempt_summary(job))
         print(delivery_evidence(job, service))
-        print(request_log_summary(job, service['status']['url']))
+        print(release_evidence(service, revision))
+        print(request_log_summary(job, service['status']['url'], revision))
         print('READ ONLY: no queue, Scheduler, Sheet or canonical writes attempted')
         return
     if disabled:

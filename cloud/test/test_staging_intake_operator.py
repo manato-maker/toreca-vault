@@ -129,13 +129,40 @@ class OperatorContract(unittest.TestCase):
                              f'Scheduler reported HTTP: {expected}; current Cloud Run readiness: True')
         self.assertIn('readiness: unknown', mod.delivery_evidence({}, {}))
 
+    def test_release_evidence_reports_only_commit_prefix_and_traffic_state(self):
+        active = mod.SERVICE + '-git-0123456789ab'
+        canary = {'tag': 'chat-candidate', 'revisionName': mod.SERVICE + '-git-123456789abc',
+                  'url': 'https://private.example.invalid/'}
+        fixtures = [
+            ([], 'not-tagged'),
+            ([canary], 'zero-traffic (123456789abc)'),
+            ([canary, canary], 'ambiguous-tag'),
+            ([dict(canary, revisionName='private-label')], 'source-unverified'),
+            ([dict(canary, revisionName=active)], 'serving-traffic'),
+            ([dict(canary, percent=1)], 'serving-traffic'),
+        ]
+        for traffic, expected in fixtures:
+            line = mod.release_evidence({'status': {'traffic': traffic}}, active)
+            self.assertEqual(line, f'Release evidence: active source=0123456789ab; candidate={expected}')
+            self.assertNotIn('private', line)
+        self.assertEqual(mod.release_evidence({}, 'old private revision'),
+                         'Release evidence: active source=unknown; candidate=not-tagged')
+
     def test_failed_delivery_looks_up_only_bounded_endpoint_statuses(self):
         job = dict(lastAttemptTime='2026-01-01T01:02:03Z', status={'code': 14})
+        current = mod.SERVICE + '-123'
+        def resource(revision):
+            return {'labels': {'revision_name': revision}}
         with mock.patch.object(mod, 'gcloud', return_value=mod.json.dumps([
-                {'httpRequest': {'status': 503}, 'textPayload': 'No available instance private-content'},
-                {'httpRequest': {'status': 503}}, {'httpRequest': {'status': 401}}])) as cloud:
-            self.assertEqual(mod.request_log_summary(job, SERVICE['status']['url']),
-                             'Request log HTTP counts (up to 20): 401=1, 503=2; 5xx request-log categories: no-explanation=1, no-instance=1')
+                {'httpRequest': {'status': 503}, 'textPayload': 'No available instance private-content',
+                 'resource': resource(current)},
+                {'httpRequest': {'status': 503}, 'resource': resource(mod.SERVICE + '-older')},
+                {'httpRequest': {'status': 503}, 'resource': resource('private-label')},
+                {'httpRequest': {'status': 401}}])) as cloud:
+            self.assertEqual(mod.request_log_summary(job, SERVICE['status']['url'], current),
+                             ('Request log HTTP counts (up to 20): 401=1, 503=3; '
+                              '5xx request-log categories: no-explanation=2, no-instance=1; '
+                              '5xx revision attribution: current-serving=1, other-staging-revision=1, unknown=1'))
             args = cloud.call_args.args
             self.assertEqual(args[:2], ('logging', 'read'))
             for fragment in [mod.ENDPOINT, '01:00:03', '01:04:03', 'run.googleapis.com/requests']:
@@ -143,11 +170,11 @@ class OperatorContract(unittest.TestCase):
             self.assertEqual(args[args.index('--view') + 1], 'tv-staging-request-status')
             self.assertEqual(args[args.index('--bucket') + 1], '_Default')
             self.assertIn('--limit=20', args)
-            self.assertIn('--format=json(httpRequest.status,textPayload)', args)
+            self.assertIn('--format=json(httpRequest.status,textPayload,resource.labels.revision_name)', args)
         with mock.patch.object(mod, 'gcloud', return_value='private'):
-            self.assertIn('unrecognized response', mod.request_log_summary(job, SERVICE['status']['url']))
+            self.assertIn('unrecognized response', mod.request_log_summary(job, SERVICE['status']['url'], current))
         with mock.patch.object(mod, 'gcloud', side_effect=mod.Blocked('permission denied')):
-            self.assertIn('permission denied', mod.request_log_summary(job, SERVICE['status']['url']))
+            self.assertIn('permission denied', mod.request_log_summary(job, SERVICE['status']['url'], current))
 
     def test_check_never_invokes_scheduler(self):
         calls = self._simulate('check', ['TV2_ENABLE_WRITES'])

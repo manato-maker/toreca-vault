@@ -41,3 +41,7 @@ The operator now queries the named tv-staging-request-status view of the existin
 ## 2026-12-09 — Classify known Cloud Run request-log explanations
 
 The existing bounded query also checks the optional request-log text for known instance availability, startup, memory or connection messages. Only fixed categories and counts are emitted. An absent or unmatched message does not identify the source of a 5xx. No additional permissions or API calls are required. Offline tests cover a known message with private content and a 503 without an explanation.
+
+## 2026-12-10 — Attribute staging HTTP failures to the right release
+
+The read-only staging check reports whether the currently serving revision or the zero-traffic candidate has a recognizable Git commit prefix. For bounded 5xx evidence, it counts current-serving, other staging, and unknown revision labels separately. The check does not infer the error cause, candidate health, or data registration from revision metadata. It uses the existing request log view and API reads; names, URLs, and raw details are not printed. Offline fixtures verify both checks. No IAM, traffic, production, or staging data changed.
