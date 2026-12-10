@@ -6,6 +6,7 @@ import { createCommandBatchWorker } from './command-batch-worker.js';
 import { createGoogleSchedulerAuthorizer } from './google-scheduler-authorizer.js';
 import { createGoogleSheetsIntakeProcessor, parseGoogleSheetsIntakeRow } from './google-sheets-intake.js';
 import { createGoogleSheetsIntakeStatusProcessor } from './google-sheets-intake-status.js';
+import { createStagingIntakeCanary, validateStagingIntakeCanaryConfig } from './staging-intake-canary.js';
 import { logIntakeFailure } from './worker-error-diagnostics.js';
 import { createGoogleSheetsIntakeProvider } from './google-sheets-intake-provider.js';
 import { createFirestoreGoogleSheetsIntakeCursorStore } from './firestore-google-sheets-intake-cursor.js';
@@ -112,6 +113,7 @@ export function createServer({
   sheetsIntakeAuthorize = null,
   sheetsIntakeEnabled = false,
   sheetsIntakeDiagnostics = null,
+  intakeCanaryOnly = false,
   intakeDiagnosticLogger = console.error,
   schedulerHealth = null,
   schedulerTick = null,
@@ -130,6 +132,11 @@ export function createServer({
     const path = new URL(request.url || '/', 'http://localhost').pathname;
     const requestOrigin = String(request.headers.origin || '');
     const allowedOrigin = requestOrigin && origins.has(requestOrigin) ? requestOrigin : '';
+
+    if (intakeCanaryOnly && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)
+      && path !== '/internal/worker/sheets-intake') {
+      return send(response, 423, { ok: false, error: 'only the approved intake canary is enabled' });
+    }
 
     if (path === '/internal/worker/sheets-intake') {
       if (request.method !== 'POST') return send(response, 405, { ok: false, error: 'method not allowed' });
@@ -483,6 +490,10 @@ export async function start() {
   }
   const schedulerAudience = process.env.TV2_SCHEDULER_AUDIENCE || '';
   const schedulerServiceAccountEmail = process.env.TV2_SCHEDULER_SERVICE_ACCOUNT_EMAIL || '';
+  const canaryPlan = validateStagingIntakeCanaryConfig(process.env);
+  if (canaryPlan && (!writesEnabled || !commandsEnabled || !sheetsIntakeEnabled)) {
+    throw new Error('intake canary requires explicit staging write, queue and intake flags');
+  }
   const scheduledWorkerEnabled = commandWorkerEnabled || sheetsIntakeEnabled;
   if (scheduledWorkerEnabled && (!schedulerAudience.startsWith('https://') || !schedulerServiceAccountEmail)) {
     throw new Error('scheduled workers require TV2_SCHEDULER_AUDIENCE and TV2_SCHEDULER_SERVICE_ACCOUNT_EMAIL');
@@ -639,23 +650,25 @@ export async function start() {
       provider, queue: commandQueue, cursorStore, spreadsheetId, maxRowsPerRun: 20
     });
     const statusWorker = createGoogleSheetsIntakeStatusProcessor({ provider, queue: commandQueue, spreadsheetId, maxRowsPerRun: 20 });
-    sheetsIntakeWorker = async (input) => {
-      let intake;
-      try {
-        intake = await intakeWorker(input);
-      } catch (error) {
-        // Keep the original error as the cause for internal classification
-        // without revealing its raw text to logs or clients.
-        throw Object.assign(new Error('intake failed', { cause: error }), { intakeStage: 'intake' });
-      }
-      let statusReconciliation;
-      try {
-        statusReconciliation = await statusWorker(input);
-      } catch (error) {
-        throw Object.assign(new Error('reconciliation failed', { cause: error }), { intakeStage: 'reconciliation' });
-      }
-      return { ...intake, statusReconciliation };
-    };
+    sheetsIntakeWorker = canaryPlan
+      ? createStagingIntakeCanary({ provider, queue: commandQueue, store, spreadsheetId, ...canaryPlan })
+      : async (input) => {
+        let intake;
+        try {
+          intake = await intakeWorker(input);
+        } catch (error) {
+          // Keep the original error as the cause for internal classification
+          // without revealing its raw text to logs or clients.
+          throw Object.assign(new Error('intake failed', { cause: error }), { intakeStage: 'intake' });
+        }
+        let statusReconciliation;
+        try {
+          statusReconciliation = await statusWorker(input);
+        } catch (error) {
+          throw Object.assign(new Error('reconciliation failed', { cause: error }), { intakeStage: 'reconciliation' });
+        }
+        return { ...intake, statusReconciliation };
+      };
   }
   const server = createServer({
     store,
@@ -666,6 +679,7 @@ export async function start() {
     sheetsIntakeAuthorize: sheetsIntakeEnabled ? scheduledWorkerAuthorize : null,
     sheetsIntakeEnabled,
     sheetsIntakeDiagnostics,
+    intakeCanaryOnly: Boolean(canaryPlan),
     schedulerHealth: async () => evaluateSchedulerHealth(await heartbeatStore.read()),
     apiToken: token,
     allowedOrigins: parseOrigins(process.env.TV2_ALLOWED_ORIGINS),

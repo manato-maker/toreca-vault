@@ -77,6 +77,8 @@ for key in required:
 # switch remains disabled. Do not silently release a revision that cannot
 # complete Intake -> queue -> canonical -> receipt.
 if os.environ.get("TV2_RELEASE_MODE") == "promote":
+    if values.get("TV2_STAGING_CANARY") == "true":
+        raise SystemExit("BLOCKED: a single-row canary must never be promoted to normal traffic")
     disabled = [key for key in required if values.get(key) != "true"]
     if disabled:
         raise SystemExit("BLOCKED: Chat write/queue/intake worker features are disabled")
@@ -182,6 +184,19 @@ if [[ "$MODE" == "probe" ]]; then
 fi
 verify_remote_head
 [[ "$(resolve_candidate)" == "$CANDIDATE_URL" ]] || { echo "BLOCKED: candidate changed during verification." >&2; exit 2; }
+gcloud run revisions describe "$EXPECTED_REVISION" --project="$PROJECT" \
+  --region="$REGION" --format=json > "$WORKDIR/promote-revision.json"
+python3 - "$WORKDIR/promote-revision.json" "$EXPECTED_REVISION" <<'PYTHON'
+import json, sys
+revision = json.load(open(sys.argv[1], encoding="utf-8"))
+containers = (revision.get("spec") or {}).get("containers") or []
+if (revision.get("metadata") or {}).get("name") != sys.argv[2] or not containers:
+    raise SystemExit("BLOCKED: cannot verify the exact promotion revision")
+flags = [entry for container in containers for entry in container.get("env", [])
+         if entry.get("name") == "TV2_STAGING_CANARY"]
+if any(entry.get("value") != "false" or entry.get("valueFrom") for entry in flags):
+    raise SystemExit("BLOCKED: the selected revision can enable the single-row canary")
+PYTHON
 gcloud run services update-traffic "$SERVICE" --project="$PROJECT" \
   --region="$REGION" --to-revisions="$EXPECTED_REVISION=100" --quiet
 echo "STAGING CANARY PROMOTED; still requires live Chat->Sheet->Firestore->UI readback verification."

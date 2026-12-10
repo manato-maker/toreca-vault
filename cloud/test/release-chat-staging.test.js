@@ -101,6 +101,10 @@ function exercise(mode, variant) {
         url: variant === 'wrong-url' ? TAG_URL + '.example.test' : TAG_URL, percent: variant === 'serving' ? 1 : 0 }] }
     };
     writeFileSync(join(dir, 'service.json'), JSON.stringify(service));
+    const promotionEnv = variant === 'canary-revision' ? [...env, { name: 'TV2_STAGING_CANARY', value: 'true' }] : env;
+    writeFileSync(join(dir, 'revision.json'), JSON.stringify({
+      metadata: { name: REV }, spec: { containers: [{ env: promotionEnv }] }
+    }));
     writeFileSync(join(dir, 'git'), `#!/usr/bin/env bash
 case "$1" in
   branch) echo build/cloudrun-firestore-foundation-20261103;;
@@ -118,6 +122,7 @@ case "$1 $2 $3" in
   "projects describe synthetic-project") echo 123;;
   "run services describe") cat service.json;;
   "run services get-iam-policy") echo '{}';;
+  "run revisions describe") cat revision.json;;
   "auth print-identity-token ") echo synthetic-id-token;;
   "run deploy toreca-vault-staging") :;;
   "run services update-traffic") :;;
@@ -132,7 +137,7 @@ ${variant === 'failed-health' ? 'exit 22' : `echo '{"ok":true,"sheetsReadable":t
       cwd: dir, timeout: 10000, encoding: 'utf8',
       env: { ...process.env, PATH: dir + ':' + process.env.PATH, TRACE: trace,
         TV2_STAGING_PROJECT_ID: 'synthetic-project', TV2_STAGING_PROJECT_NUMBER: '123',
-        TV2_STAGING_RELEASE_REVIEWED: variant === 'approved' ? 'YES' : '' }
+        TV2_STAGING_RELEASE_REVIEWED: ['approved', 'canary-revision'].includes(variant) ? 'YES' : '' }
     });
     let calls = '';
     try { calls = readFileSync(trace, 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -173,4 +178,13 @@ test('promotion still requires explicit review and updates only the verified rev
   const approved = exercise('promote', 'approved');
   assert.equal(approved.status, 0, approved.stderr);
   assert.match(approved.calls, /update-traffic toreca-vault-staging .*--to-revisions=toreca-vault-staging-git-aaaaaaaaaaaa=100/);
+});
+
+
+test('promotion refuses a single-row canary even when the latest service template is normal', () => {
+  const blocked = exercise('promote', 'canary-revision');
+  assert.notEqual(blocked.status, 0, blocked.stdout);
+  assert.match(blocked.stderr, /selected revision can enable the single-row canary/);
+  assert.match(blocked.calls, /run revisions describe/);
+  assert.doesNotMatch(blocked.calls, /update-traffic/);
 });

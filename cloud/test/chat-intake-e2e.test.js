@@ -5,6 +5,8 @@ import { emptyV2 } from '../../v2/core.js';
 import { createGoogleSheetsIntakeProcessor, createScopedGoogleSheetsIntakeProcessor, fingerprintNewIntakeRow } from '../src/google-sheets-intake.js';
 import { createGoogleSheetsIntakeStatusProcessor } from '../src/google-sheets-intake-status.js';
 import { processQueuedCommand } from '../src/command-worker.js';
+import { createServer } from '../src/server.js';
+import { createStagingIntakeCanary, validateStagingIntakeCanaryConfig } from '../src/staging-intake-canary.js';
 import { createDashboardServer } from '../src/dashboard-server.js';
 
 const SPREADSHEET_ID = '1abcdefghijklmnopqrstuvwxyz0123456789';
@@ -274,4 +276,79 @@ test('a changed source between initial read and enqueue cannot reach the durable
   await assert.rejects(run(), error => /source no longer matches approval/.test(error.cause?.message));
   assert.deepEqual(h.receipts, []);
   assert.deepEqual(await h.queue.listIntakeReceipts(), []);
+});
+
+test('canary config defaults off and fails closed on non-staging bindings', () => {
+  assert.equal(validateStagingIntakeCanaryConfig({}), null);
+  assert.throws(() => validateStagingIntakeCanaryConfig({
+    TV2_STAGING_CANARY: 'true', TV2_STAGING_CANARY_ROW: '3',
+    TV2_STAGING_CANARY_FINGERPRINT: 'a'.repeat(64), TV2_STAGING_CANARY_EXPIRES_MS: '1000',
+    K_SERVICE: 'production'
+  }, 10), /isolated staging bindings/);
+});
+
+test('only the authenticated intake schedule can exercise one canary row, and a repeat does not reapply', async (t) => {
+  const h = harness([scopedPurchase(1), scopedPurchase(2), scopedPurchase(3)]);
+  let now = 42;
+  const canary = createStagingIntakeCanary({
+    provider: h.provider, queue: h.queue, store: h.store, spreadsheetId: SPREADSHEET_ID,
+    rowNumber: 3, sourceFingerprint: fingerprintNewIntakeRow(h.rows[1]), expiresAt: 100, clock: () => now
+  });
+  let bulkCalls = 0;
+  const server = createServer({
+    store: h.store, commandQueue: h.queue, apiToken: 'synthetic-token',
+    writesEnabled: true, commandsEnabled: true, sheetsIntakeEnabled: true, intakeCanaryOnly: true,
+    sheetsIntakeWorker: canary,
+    sheetsIntakeAuthorize: async req => req.headers.authorization === 'Bearer synthetic-scheduler',
+    commandWorker: async () => { bulkCalls++; }, workerAuthorize: async () => true,
+    intakeDiagnosticLogger: () => {}
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const host = 'http://127.0.0.1:' + server.address().port;
+  const headers = {
+    authorization: 'Bearer synthetic-scheduler', 'x-cloudscheduler': 'true',
+    'x-cloudscheduler-scheduletime': '2026-11-14T01:00:00Z'
+  };
+  const post = (path, headers) => fetch(host + path, { method: 'POST', headers });
+  assert.equal((await post('/internal/worker/commands', headers)).status, 423);
+  assert.equal((await post('/internal/worker/sheets-intake', {})).status, 401);
+  assert.equal(h.readState().revision, 0);
+  assert.equal(bulkCalls, 0);
+
+  const first = await post('/internal/worker/sheets-intake', headers);
+  assert.equal(first.status, 200);
+  assert.equal((await first.json()).statusFinalized, 1);
+  const second = await post('/internal/worker/sheets-intake', headers);
+  assert.equal(second.status, 200);
+  assert.equal((await second.json()).enqueued, 0);
+  assert.equal(h.readState().revision, 1);
+  assert.equal(h.readState().payload.transactions.length, 1);
+  assert.equal(h.readState().payload.inventoryLots.length, 1);
+  assert.deepEqual(h.rows.map(row => row.values[3]), ['new', 'v2-applied', 'new']);
+  assert.equal(h.getCursor(), 2);
+
+  now = 100;
+  assert.equal((await post('/internal/worker/sheets-intake', headers)).status, 503);
+  assert.equal(h.readState().revision, 1);
+});
+
+test('the staged canary declines an ambiguous pre-existing purchase with another ID', async () => {
+  const first = scopedPurchase(1);
+  const second = { ...first, requestId: scopedPurchase(2).requestId };
+  const h = harness([first, second]);
+  // Insert a synthetic verified purchase without consuming the second row.
+  const intake = createScopedGoogleSheetsIntakeProcessor({
+    provider: h.provider, queue: h.queue, spreadsheetId: SPREADSHEET_ID,
+    rowNumber: 2, sourceFingerprint: fingerprintNewIntakeRow(h.rows[0])
+  });
+  await intake();
+  await h.process(first.requestId);
+  const run = createStagingIntakeCanary({
+    provider: h.provider, queue: h.queue, store: h.store, spreadsheetId: SPREADSHEET_ID,
+    rowNumber: 3, sourceFingerprint: fingerprintNewIntakeRow(h.rows[1]), expiresAt: 100, clock: () => 42
+  });
+  await assert.rejects(run(), /ambiguous purchase/);
+  assert.equal(h.rows[1].values[3], 'new');
+  assert.equal(h.readState().revision, 1);
 });
