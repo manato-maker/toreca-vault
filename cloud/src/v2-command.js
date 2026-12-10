@@ -360,6 +360,20 @@ function applyBoxOpening(state, command, requestId, mutationId) {
   return { state: next, duplicate: false, mutationId, transactionIds: [id] };
 }
 
+export class AggregateSaleNeedsReview extends Error {}
+
+function aggregateSaleBreakdownKey(items) {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  const parts = [];
+  for (const item of items) {
+    const product = norm(item?.product);
+    const amount = item?.amountYen;
+    if (!product || !Number.isSafeInteger(amount) || amount < 0) return null;
+    parts.push(JSON.stringify([product, amount]));
+  }
+  return JSON.stringify(parts.sort());
+}
+
 function applyAggregateSale(state, command, requestId, mutationId) {
   const product = String(command.product || '').trim();
   const category = String(command.category || '').trim();
@@ -388,6 +402,15 @@ function applyAggregateSale(state, command, requestId, mutationId) {
   if (transactionIdExists(state, id)) {
     if (priorMutation(state, mutationId)) return { state: clone(state), duplicate: true, mutationId };
     throw new Error('sale ID exists without its mutation record; manual review required');
+  }
+  const breakdownKey = aggregateSaleBreakdownKey(breakdown);
+  if (breakdownKey && state.transactions.some((row) =>
+    row.type === 'sale' && row.saleMode === 'aggregate' && row.date === date
+    && norm(row.store || row.soldTo) === norm(store) && row.total === total
+    && aggregateSaleBreakdownKey(row.breakdown) === breakdownKey)) {
+    // A new request ID is not proof of a distinct transaction. Do not merge or
+    // mark it applied: two actual sales can have identical itemized details.
+    throw new AggregateSaleNeedsReview('matching aggregate sale requires review');
   }
   const next = clone(state);
   const tx = {

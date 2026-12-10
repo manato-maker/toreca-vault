@@ -97,3 +97,19 @@ test('if state saves before queue settlement, retry sees the mutation ID and doe
   assert.equal(confirmed.revision, 1);
   assert.equal(confirmed.payload.transactions.length, 1);
 });
+
+test('second matching itemized sale is held by the worker without a second save', async () => {
+  const store = memoryStore();
+  const first = { type: 'sale-aggregate', requestId: 'demo-first', product: 'Sample',
+    category: 'カード', date: '2026-01-12', store: 'Demo Shop', totalPrice: 1800,
+    breakdown: [{ product: 'Sample Card', amountYen: 1800 }] };
+  let queue = memoryQueue(first);
+  const apply = (requestId) => processQueuedCommand({ queue, store, requestId, clock: () => 100 });
+  assert.equal((await apply(first.requestId)).resultCode, 'v2-applied');
+  const before = await store.read();
+  queue = memoryQueue({ ...first, requestId: 'demo-second' });
+  const review = await apply('demo-second');
+  assert.equal(review.status, 'review');
+  assert.equal(review.resultCode, 'aggregate-sale-match');
+  assert.deepEqual(await store.read(), before);
+});

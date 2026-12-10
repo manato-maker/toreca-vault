@@ -85,3 +85,7 @@ The reviewed foundation revision was deployed to the existing staging service at
 ## 2026-12-10 — Bounded pre-promotion intake counts
 
 Added a read-only summary for the already deployed, exact zero-traffic candidate. It compares the private candidate and existing Scheduler bindings; it emits only fixed outcome/status counts and never exposes row numbers, token, IDs, or values. Malformed responses, redirects, an unexpected tag, public access, or a traffic change stop the check. The sampled counts cannot clear a promotion or establish that receipts are final; a queue or unapplied records require independent review. No build, route change, worker call, or data write is part of this tool. Local offline tests pass. Live execution needs an authorized account.
+
+## 2026-12-10 — Review matching itemized sales across request IDs
+
+A new aggregate-sale request is held for review if an existing canonical aggregate sale has the same normalized store, date, total and full item-price breakdown. The worker and read-only preview report a fixed matching reason. Exact same-request resends retain their previous behavior, and distinct itemized sales are not merged. Existing receipts or transactions are never edited by this check. Cases with missing breakdowns, alternate store names, or an unmatched canonical record still require separate reconciliation. Local tests use synthetic records. This change is not deployed; the earlier zero-traffic candidate is unchanged.

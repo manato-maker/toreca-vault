@@ -1,4 +1,4 @@
-import { applyChatCommand } from './v2-command.js';
+import { AggregateSaleNeedsReview, applyChatCommand } from './v2-command.js';
 
 /** Claim one durable request, apply a pure V2 transition, persist with CAS, then settle the lease. */
 export async function processQueuedCommand({ queue, store, requestId, clock = () => Date.now(), leaseMs = 120_000, maxAttempts = 3 } = {}) {
@@ -38,7 +38,10 @@ export async function processQueuedCommand({ queue, store, requestId, clock = ()
       }
     }
   } catch (error) {
-    if (error instanceof TypeError) {
+    if (error instanceof AggregateSaleNeedsReview) {
+      outcome = 'review';
+      resultCode = 'aggregate-sale-match';
+    } else if (error instanceof TypeError) {
       outcome = 'review';
       resultCode = 'command-invalid';
     } else if (error?.name === 'RevisionConflict') {

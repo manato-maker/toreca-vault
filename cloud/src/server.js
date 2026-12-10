@@ -19,7 +19,7 @@ import {
   createFirestoreStore
 } from './firestore-store.js';
 import { parseSchedulerScheduleTime } from './scheduled-runtime.js';
-import { applyChatCommand } from './v2-command.js';
+import { AggregateSaleNeedsReview, applyChatCommand } from './v2-command.js';
 
 const MAX_BODY_BYTES = 1_100_000;
 
@@ -616,7 +616,8 @@ export async function start() {
           if (!plan.duplicate) virtualState = plan.state;
         } catch (error) {
           const message = String(error?.message || '');
-          const reasonCode = /ambiguous/i.test(message) ? 'ambiguous-target'
+          const reasonCode = error instanceof AggregateSaleNeedsReview ? 'aggregate-sale-match'
+            : /ambiguous/i.test(message) ? 'ambiguous-target'
             : /not found/i.test(message) ? 'target-not-found'
             : /insufficient inventory/i.test(message) ? 'insufficient-inventory'
             : error instanceof TypeError ? 'invalid-command' : 'command-rejected';

@@ -5,7 +5,7 @@ const RECEIPT_RESULT = Object.freeze({
   'duplicate-already-applied': { status: 'duplicate', resultCode: 'already-applied-verified', final: true },
   'readback-mismatch': { status: 'review', resultCode: 'readback-mismatch', final: true }
 });
-const REVIEW_CODES = new Set(['attempt-limit', 'command-invalid', 'command-rejected', 'canonical-not-initialized', 'retryable-error', 'revision-conflict', 'readback-mismatch']);
+const REVIEW_CODES = new Set(['attempt-limit', 'command-invalid', 'command-rejected', 'aggregate-sale-match', 'canonical-not-initialized', 'retryable-error', 'revision-conflict', 'readback-mismatch']);
 
 function finalReceipt(queueRow) {
   if (queueRow.status === 'done') return RECEIPT_RESULT[queueRow.resultCode] || { status: 'review', resultCode: 'unknown-worker-result', final: true };

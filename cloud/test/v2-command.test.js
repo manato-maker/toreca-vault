@@ -398,3 +398,22 @@ test('winning notification updates the existing pickup deadline and omission pre
   assert.throws(() => run(emptyV2(), { ...win, status: '落選', createConfirmedWinIfMissing: true,
     evidenceType: 'chat-report', category: 'BOX', quantity: 1 }), /not found/);
 });
+
+test('a matching itemized aggregate sale with a different request ID waits for review', () => {
+  const sale = {
+    type: 'sale-aggregate', requestId: 'aggregate-first', product: 'Sample bulk cards',
+    category: 'カード', quantity: 1, totalPrice: 2300, store: 'Demo Shop',
+    date: '2026-01-12',
+    breakdown: [{ product: 'Test card A', amountYen: 1700 }, { product: 'Test card B', amountYen: 600 }]
+  };
+  const original = run(emptyV2(), sale).state;
+  const before = structuredClone(original);
+  assert.equal(run(original, sale).duplicate, true);
+  assert.throws(() => run(original, { ...sale, requestId: 'aggregate-other-id',
+    product: 'Renamed report', store: 'Ｄｅｍｏ Ｓｈｏｐ', breakdown: sale.breakdown.toReversed() }),
+  /matching aggregate sale requires review/);
+  assert.deepEqual(original, before);
+  const distinct = run(original, { ...sale, requestId: 'aggregate-distinct',
+    breakdown: [{ product: 'Test card C', amountYen: 1700 }, sale.breakdown[1]] });
+  assert.equal(distinct.state.transactions.length, 2);
+});
