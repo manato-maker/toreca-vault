@@ -64,9 +64,14 @@ export async function reconcileStagingSale({
   const current = await store.read();
   const state = canonicalState(current, Boolean(record));
   const verifiedResult = value => ['v2-applied', 'duplicate-already-applied'].includes(value);
+  const resultFor = verified => {
+    assert(Number.isSafeInteger(verified.updatedAtMs) && verified.updatedAtMs >= 0, 'queue receipt timestamp missing');
+    return { status: 'canonical-verified-sheet-not-checked',
+      code: verified.resultCode, processedAtMs: verified.updatedAtMs };
+  };
   if (record?.status === 'done') {
     assert(verifiedResult(record.resultCode) && state === 'already-applied', 'queue and canonical readback disagree');
-    return { status: 'canonical-verified-sheet-not-checked' };
+    return resultFor(record);
   }
   if (state === 'not-applied') {
     const simulation = applyChatCommand(current.payload, command, { now: start });
@@ -95,5 +100,5 @@ export async function reconcileStagingSale({
     && canonicalState(await store.read(), true) === 'already-applied', 'single sale readback mismatch');
   // The normal processor must still see the original sheet row and update its
   // receipt; neither the source row nor its cursor was edited here.
-  return { status: 'canonical-verified-sheet-not-checked' };
+  return resultFor(after);
 }

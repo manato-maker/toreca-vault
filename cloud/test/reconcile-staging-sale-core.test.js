@@ -41,7 +41,7 @@ function fixture(seed = emptyV2()) {
       },
       async finish(id, token, result) {
         assert.equal(id,sale.requestId); assert.equal(token,'lease');
-        Object.assign(doc, {status:result.outcome,resultCode:result.resultCode});
+        Object.assign(doc, {status:result.outcome,resultCode:result.resultCode,updatedAtMs:12350});
         return {updated:true,status:result.outcome};
       }
     }
@@ -53,7 +53,8 @@ test('checks without writes; applies only one existing-intake request and never 
   const f=fixture();
   assert.equal((await reconcileStagingSale(f.input)).status,'ready-no-writes');
   assert.deepEqual(f.counts(),[0,0]);
-  assert.equal((await reconcileStagingSale({...f.input,apply:true})).status,'canonical-verified-sheet-not-checked');
+  assert.deepEqual(await reconcileStagingSale({...f.input,apply:true}),
+    {status:'canonical-verified-sheet-not-checked',code:'v2-applied',processedAtMs:12350});
   assert.equal((await reconcileStagingSale({...f.input,apply:true})).status,'canonical-verified-sheet-not-checked');
   assert.equal(f.doc().intakeReceipt.rowNumber,22);
   assert.equal(f.payload().transactions.length,1);
