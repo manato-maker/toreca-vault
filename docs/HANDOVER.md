@@ -45,3 +45,7 @@ Four exceptions from the intake and receipt workers now map to existing diagnost
 ## 2026-12-10 — Classify upstream intake unavailability
 
 The scheduled intake handler now records a fixed `google-api-unavailable` reason for Google gRPC status 14, including wrapped errors, and uses the same safe logger as the read-only intake health check. The HTTP 503 response stays generic and no raw upstream details are logged. The HTTP regression test and the root and cloud test suites passed locally; the emulator-only cases were not included in those local runs. No deployment, settings change, or live intake replay was performed. The change helps distinguish future staging failures but does not identify the cause of a historical 503.
+
+## 2026-12-10 — Verify receipt recovery through the dashboard
+
+The emulator integration test uses the real Firestore queue, cursor, and canonical store with a synthetic sheet row. It interrupts the receipt write after enqueue, verifies that the next intake reuses the queued command, then checks the finalized receipt and a fresh HTTP dashboard read. The purchase appears in one inventory row and one history row after a repeated worker attempt. All 14 Firestore emulator tests passed locally. No live data was replayed or deployed. The staging status was checked separately through the existing read-only operator; request metadata confirmed HTTP 503 but did not identify its cause.
