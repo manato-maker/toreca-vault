@@ -77,3 +77,7 @@ The existing bounded query also checks the optional request-log text for known i
 ## 2026-12-10 — Integrate intake foundation with the current main branch
 
 Reconciled the foundation and main in a separate review branch. The shared CI runs all Python staging guards and keeps the Firestore emulator job; the handoff preserves the public notes from both branches. The existing release candidate and production are unchanged. The local test run verifies the integrated source, not the live staging connection or a user report.
+
+## 2026-12-10 — Zero-traffic staging candidate verified
+
+The reviewed foundation revision was deployed to the existing staging service at zero routed traffic. An authenticated read-only probe from the candidate runtime reached Intake, cursor, queue, and canonical Firestore state. No production deployment, traffic change, worker retry, or record mutation was performed. The preview requires review before the existing Scheduler may be allowed to process records. Normal chat write-through and mobile readback are not verified.
