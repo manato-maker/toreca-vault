@@ -133,3 +133,7 @@ Added a separate read-only preflight for the staged one-report workflow. It veri
 ## 2026-12-10 — Preserve pack sale receipts with a legacy category
 
 Legacy Chat sale receipts using the PACK category now match only canonical pack stock. The original queue payload and request ID do not change; unsupported categories still fail closed. Synthetic tests verify pack-only inventory consumption, preserved BOX inventory, cost basis, and an idempotent retry using the canonical category. No existing intake row, stored state, runtime revision, or deployment was changed.
+
+## 2026-12-10 — Preserve pending openings until their linked purchases settle
+
+A pack-opening command referencing an active pack purchase now remains pending during the same Firestore transaction that would otherwise claim it. Waiting does not consume a retry attempt, move stock, or affect unrelated queue entries. Imported inventory without a purchase queue row still uses the prior canonical lookup. Shared source validation rejects malformed or oversized selectors rather than falling back to unrelated inventory. Synthetic tests exercise an opening arriving before its purchase completes, independent purchases, and a retry without replay. No existing records, jobs, or deployment were changed.

@@ -441,3 +441,18 @@ test('a matching itemized aggregate sale with a different request ID waits for r
     breakdown: [{ product: 'Test card C', amountYen: 1700 }, sale.breakdown[1]] });
   assert.equal(distinct.state.transactions.length, 2);
 });
+
+test('malformed explicit pack sources never fall back to an unrelated inventory lot', () => {
+  const state = run(emptyV2(), {
+    type: 'purchase', requestId: 'synthetic-pack-lot', product: 'Synthetic pack',
+    category: 'パック', quantity: 2, unitCost: 100, date: '2026-10-01'
+  }).state;
+  const before = structuredClone(state);
+  const open = { type: 'open-packs', requestId: 'synthetic-opening', product: 'Synthetic pack',
+    quantity: 1, date: '2026-10-02' };
+  assert.throws(() => run(state, { ...open, sourcePurchaseRequestIds: [] }), /source IDs are invalid/);
+  assert.throws(() => run(state, { ...open, sourcePurchaseRequestId: 'synthetic-opening' }), /cannot reference itself/);
+  assert.throws(() => run(state, { ...open, sourcePurchaseRequestIds: Array.from({ length: 21 }, (_, i) => 'ref-' + i) }),
+    /source IDs are invalid/);
+  assert.deepEqual(state, before);
+});

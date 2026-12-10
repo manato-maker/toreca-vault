@@ -179,3 +179,39 @@ test('Firestore Emulator recovers a dropped intake receipt and shows one purchas
     await db.terminate();
   }
 });
+
+test('Firestore defers a linked opening without spending an attempt until its purchase is persisted',
+  { skip: skipReason }, async () => {
+    const { Firestore } = await import('@google-cloud/firestore');
+    const db = new Firestore({ projectId: process.env.GCLOUD_PROJECT || 'demo-toreca-vault' });
+    const namespace = 'linkedOpeningTestRuns/' + randomUUID();
+    try {
+      const queue = createFirestoreCommandQueue(db, namespace + '/commands');
+      const canonicalPath = namespace + '/snapshots/canonical';
+      const store = createFirestoreStore(db, canonicalPath);
+      await db.doc(canonicalPath).set({ schemaVersion: 2, payload: emptyV2(), revision: 0, lastMutationId: '' });
+      const source = 'synthetic-link-purchase';
+      const opening = 'synthetic-link-opening';
+      const fields = { product: 'Synthetic pack', store: 'Synthetic shop', date: '2026-11-09' };
+      await queue.enqueue({ requestId: opening, now: 10, command: {
+        ...fields, requestId: opening, type: 'open-packs', quantity: 1, sourcePurchaseRequestId: source
+      } });
+      await queue.enqueue({ requestId: source, now: 20, command: {
+        ...fields, requestId: source, type: 'purchase', category: 'パック', quantity: 2, unitCost: 100
+      } });
+      const apply = requestId => processQueuedCommand({ queue, store, requestId, maxAttempts: 1, clock: () => 100 });
+      assert.equal((await apply(opening)).status, 'pending');
+      assert.equal((await apply(opening)).status, 'pending');
+      assert.equal((await queue.inspect(opening)).attempts, 0);
+      assert.equal((await store.read()).revision, 0);
+      assert.equal((await apply(source)).resultCode, 'v2-applied');
+      assert.equal((await apply(opening)).resultCode, 'v2-applied');
+      assert.equal((await apply(opening)).status, 'done');
+      const state = (await store.read()).payload;
+      assert.equal(state.transactions.filter(tx => tx.type === 'opening').length, 1);
+      assert.equal(state.inventoryLots[0].quantity, 1);
+    } finally {
+      await db.recursiveDelete(db.doc(namespace));
+      await db.terminate();
+    }
+  });

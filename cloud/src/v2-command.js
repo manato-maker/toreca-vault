@@ -1,4 +1,5 @@
 import { validateState } from '../../v2/core.js';
+import { packOpeningSourceIds } from './pack-opening-sources.js';
 
 const CATEGORIES = new Set(['BOX', 'パック', 'カード']);
 const LOTTERY_STATUSES = new Set(['応募前', '応募済', '当選', '落選', '購入済']);
@@ -440,7 +441,7 @@ function applyOpening(state, command, requestId, mutationId) {
     throw new Error('opening ID exists without its mutation record; manual review required');
   }
   let candidates = state.inventoryLots.filter((lot) => qty(lot) > 0 && lot.category === 'パック' && norm(lot.productKey || lot.product) === norm(product));
-  const sourceIds = new Set((Array.isArray(command.sourcePurchaseRequestIds) ? command.sourcePurchaseRequestIds : [command.sourcePurchaseRequestId]).filter(Boolean).map(String));
+  const sourceIds = new Set(packOpeningSourceIds(command));
   if (sourceIds.size) candidates = candidates.filter((lot) => sourceIds.has(String(lot.requestId || '')));
   if (store) candidates = candidates.filter((lot) => norm(lot.store) === norm(store));
   if (!candidates.length) throw new Error('pack inventory was not found');

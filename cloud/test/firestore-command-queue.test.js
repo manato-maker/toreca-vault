@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { emptyV2 } from '../../v2/core.js';
+import { createCommandBatchWorker } from '../src/command-batch-worker.js';
 import { createFirestoreCommandQueue } from '../src/firestore-command-queue.js';
 import { resolveChatLotteryIdentity, resolveGmailLotteryIdentity } from '../src/lottery-event-intake.js';
 
@@ -248,4 +250,58 @@ test('queue receipt finalization compares the source and settled outcome transac
   assert.equal((await queue.inspect(requestId)).intakeReceipt.state, 'queued');
   assert.deepEqual(await check(source, exact), { updated: true, status: 'final', duplicate: false });
   assert.deepEqual(await check(source, exact), { updated: true, status: 'final', duplicate: true });
+});
+
+test('a linked opening waits without consuming its retry budget and cannot consume an unrelated lot', async () => {
+  const queue = createFirestoreCommandQueue(fakeFirestore());
+  let canonical = { revision: 0, lastMutationId: '', payload: emptyV2() };
+  const store = {
+    async read() { return structuredClone(canonical); },
+    async save({ expectedRevision, mutationId, payload }) {
+      assert.equal(expectedRevision, canonical.revision);
+      canonical = { revision: payload.revision, lastMutationId: mutationId, payload: structuredClone(payload) };
+      return this.read();
+    }
+  };
+  const openingId = 'chat:synthetic:linked-opening';
+  const sourceId = 'chat:synthetic:pack-purchase';
+  const otherId = 'chat:synthetic:other-purchase';
+  const fields = { product: 'Synthetic pack', date: '2026-10-01', store: 'Synthetic shop' };
+  await queue.enqueue({ requestId: openingId, command: {
+    type: 'open-packs', requestId: openingId, quantity: 1, sourcePurchaseRequestId: sourceId, ...fields
+  }, now: 10 });
+  for (const [requestId, now] of [[sourceId, 20], [otherId, 30]]) {
+    await queue.enqueue({ requestId, command: {
+      type: 'purchase', requestId, category: 'パック', quantity: 2, unitCost: 100, ...fields
+    }, now });
+  }
+  const sourceLease = await queue.claim(sourceId, { now: 40 });
+  assert.equal(sourceLease.claimed, true);
+  const run = createCommandBatchWorker({ queue, store, clock: () => 100 });
+  const scheduledAt = '2026-10-01T02:00:00Z';
+  assert.deepEqual(await run({ scheduledAt }), {
+    processedCount: 2, done: 1, pending: 1, review: 0, busy: 0, missing: 0
+  });
+  assert.equal(canonical.payload.inventoryLots[0].requestId, otherId);
+  assert.equal(canonical.payload.inventoryLots[0].quantity, 2);
+  assert.deepEqual(await queue.claim(openingId, { now: 101, maxAttempts: 1 }), { status: 'pending', claimed: false });
+  assert.equal((await queue.inspect(openingId)).attempts, 0);
+  await queue.finish(sourceId, sourceLease.claimToken, { outcome: 'pending', now: 102 });
+  assert.deepEqual(await run({ scheduledAt }), {
+    processedCount: 2, done: 1, pending: 1, review: 0, busy: 0, missing: 0
+  });
+  assert.deepEqual(await run({ scheduledAt }), {
+    processedCount: 1, done: 1, pending: 0, review: 0, busy: 0, missing: 0
+  });
+  assert.equal(canonical.payload.inventoryLots.find(lot => lot.requestId === sourceId).quantity, 1);
+  assert.equal(canonical.payload.inventoryLots.find(lot => lot.requestId === otherId).quantity, 2);
+  assert.equal(canonical.payload.transactions.filter(tx => tx.type === 'opening').length, 1);
+});
+
+test('a source absent from the queue can still refer to previously stored inventory', async () => {
+  const queue = createFirestoreCommandQueue(fakeFirestore());
+  const requestId = 'chat:synthetic:imported-opening';
+  await queue.enqueue({ requestId, command: { type: 'open-packs', requestId,
+    sourcePurchaseRequestId: 'imported:purchase' }, now: 10 });
+  assert.equal((await queue.claim(requestId, { now: 20 })).claimed, true);
 });

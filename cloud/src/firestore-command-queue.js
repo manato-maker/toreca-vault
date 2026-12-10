@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { packOpeningSourceIds } from './pack-opening-sources.js';
 
 const ALLOWED_TYPES = new Set([
   'purchase', 'sale', 'inventory-count', 'lottery', 'lottery-bulk', 'open-packs', 'open-box', 'sale-aggregate',
@@ -179,6 +180,26 @@ export function createFirestoreCommandQueue(db, collectionPath = 'torecaVaultV2/
         if (current.status === 'done' || current.status === 'review') return { status: current.status, claimed: false };
         if (current.status === 'processing' && Number(current.leaseExpiresAtMs) > now) {
           return { status: 'busy', claimed: false };
+        }
+        if (current.command?.type === 'open-packs') {
+          let sources;
+          try {
+            sources = packOpeningSourceIds(current.command);
+          } catch {
+            // Let the command worker record the normal validation outcome.
+            sources = [];
+          }
+          for (const sourceId of sources) {
+            const source = await transaction.get(refFor(sourceId));
+            const dependency = source.exists ? source.data() : null;
+            if (dependency?.requestId !== sourceId || dependency.command?.type !== 'purchase'
+              || dependency.command.category !== 'パック' || !['pending', 'processing'].includes(dependency.status)) continue;
+            if (current.status === 'processing') {
+              // An expired child lease must rejoin the pending batch while waiting.
+              transaction.set(ref, { ...current, status: 'pending', claimToken: '', leaseExpiresAtMs: 0, updatedAtMs: now });
+            }
+            return { status: 'pending', claimed: false };
+          }
         }
         const attempts = Number(current.attempts || 0);
         if (attempts >= maxAttempts) {
