@@ -22,6 +22,38 @@ The staging intake implementation is not yet verified as a complete live path fr
 
 The detailed operational handoff contains private owner data and is intentionally maintained outside this public repository.
 
+## 2026-12-08 — Intake row validation
+
+The intake processor checks queue command type and size before enqueueing each row. Unsupported or oversized commands go to review with a stable reason code so subsequent valid rows can proceed. Queue infrastructure errors still interrupt processing for retry. The regression test covers both rejected inputs followed by a valid command and checks cursor advancement.
+
+## 2026-12-08 — Diagnose pending intake beyond the first page
+
+The staging read-only diagnostic counts intake statuses in rows 2–1000 and checks the stored next row when present. For up to 50 new rows it compares the request's queue receipt to the source sheet and row and reports aggregate counts. A matching receipt confirms queue correlation only. Synthetic tests cover rows beyond the first page, absent queue records, unmatched receipts and missing request IDs. Staging execution requires the existing authorized operator identity. No deployment or live retry accompanies this change.
+
+## 2026-12-09 — Verify receipt checks when the cursor is absent
+
+The read-only diagnostic now checks pending receipts even when the cursor document is absent. It leaves the cursor position unknown. The diagnostic test covers this case, and the main CI test job now discovers the Python staging tests on every run. Local Python tests passed. This change is on the development branch and requires an authorized staging run for live verification.
+
+## 2026-12-09 — Preserve lottery calendar dates from intake
+
+Explicit labelled announcement and pickup dates pass through Gmail draft creation and the outbox. A win updates the pickup deadline on its matching application. Missing deadline labels preserve the existing value; conflicting or invalid labelled dates require review. A loss cannot create a missing application as a win. Covered with synthetic mail and canonical-state tests. Live staging delivery requires authorized deployment and readback.
+
+## 2026-12-09 — Classify intake progress and page errors
+
+Four exceptions from the intake and receipt workers now map to existing diagnostic codes. These cover unexpected row pages, invalid row order, a concurrently advanced cursor, and an invalid receipt page. The diagnostic suite passed locally, including privacy and unknown-error checks. This development change has not been deployed and cannot reclassify historical logs.
+
+## 2026-12-10 — Classify upstream intake unavailability
+
+The scheduled intake handler now records a fixed `google-api-unavailable` reason for Google gRPC status 14, including wrapped errors, and uses the same safe logger as the read-only intake health check. The HTTP 503 response stays generic and no raw upstream details are logged. The HTTP regression test and the root and cloud test suites passed locally; the emulator-only cases were not included in those local runs. No deployment, settings change, or live intake replay was performed. The change helps distinguish future staging failures but does not identify the cause of a historical 503.
+
+## 2026-12-10 — Verify receipt recovery through the dashboard
+
+The emulator integration test uses the real Firestore queue, cursor, and canonical store with a synthetic sheet row. It interrupts the receipt write after enqueue, verifies that the next intake reuses the queued command, then checks the finalized receipt and a fresh HTTP dashboard read. The purchase appears in one inventory row and one history row after a repeated worker attempt. All 14 Firestore emulator tests passed locally. No live data was replayed or deployed. The staging status was checked separately through the existing read-only operator; request metadata confirmed HTTP 503 but did not identify its cause.
+
+## 2026-12-10 — Pin the zero-traffic candidate to the reviewed source
+
+The staging release guard now refuses stale source, builds only the tracked runtime files, and names the zero-traffic revision from the verified Git commit. The separate read-only probe checks that the tag still points to that private revision before using an identity token. Explicit promotion approval and the write readiness checks remain in place. Android uses the same guarded probe, so a failed probe is not reported as success. Offline CLI fixture tests cover stale source, wrong revision or URL, serving candidates, disabled invoker authentication, and approval. No live deploy, traffic change, IAM change, or data replay was performed.
+
 ## 2026-12-09 — Staging Scheduler attempt visibility
 
 The read-only operator reports the recorded last attempt time and numeric RPC status from its existing Scheduler metadata read. Missing status is reported as unknown. No provider message or transaction data is logged. Offline tests cover absent and malformed fields and the check-only invocation path. A Scheduler result alone does not confirm receipt or canonical application. Live data verification is pending.
@@ -41,3 +73,7 @@ The operator now queries the named tv-staging-request-status view of the existin
 ## 2026-12-09 — Classify known Cloud Run request-log explanations
 
 The existing bounded query also checks the optional request-log text for known instance availability, startup, memory or connection messages. Only fixed categories and counts are emitted. An absent or unmatched message does not identify the source of a 5xx. No additional permissions or API calls are required. Offline tests cover a known message with private content and a 503 without an explanation.
+
+## 2026-12-10 — Integrate intake foundation with the current main branch
+
+Reconciled the foundation and main in a separate review branch. The shared CI runs all Python staging guards and keeps the Firestore emulator job; the handoff preserves the public notes from both branches. The existing release candidate and production are unchanged. The local test run verifies the integrated source, not the live staging connection or a user report.
