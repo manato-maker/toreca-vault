@@ -288,3 +288,16 @@ test('inventory count history is labeled as a non-monetary stock adjustment', ()
   assert.match(historyMoney, /棚卸/);
   assert.doesNotMatch(historyMoney, /[¥￥]/);
 });
+
+test('the existing dashboard renders identically after a synthetic sheet storage round trip', () => {
+  // Model text-cell transport only. Do not imply Apps Script auth, navigation,
+  // request locking or a live data copy has been tested here.
+  const source = Buffer.from(JSON.stringify(CURRENT.payload), 'utf8');
+  const cells = source.toString('base64').match(/.{1,30000}/g);
+  const restored = Buffer.from(cells.join(''), 'base64');
+  assert.deepEqual(restored, source);
+  const render = snapshot => renderDashboard(snapshot, CURRENT.revision, '2026-11', new Date('2026-11-13T04:00:00Z'));
+  const html = render(JSON.parse(restored.toString('utf8')));
+  assert.equal(html, render(CURRENT.payload));
+  for (const section of ['資産ダッシュボード', '在庫一覧', '予定カレンダー', '取引履歴']) assert.ok(html.includes(section));
+});

@@ -137,3 +137,7 @@ Legacy Chat sale receipts using the PACK category now match only canonical pack 
 ## 2026-12-10 — Preserve pending openings until their linked purchases settle
 
 A pack-opening command referencing an active pack purchase now remains pending during the same Firestore transaction that would otherwise claim it. Waiting does not consume a retry attempt, move stock, or affect unrelated queue entries. Imported inventory without a purchase queue row still uses the prior canonical lookup. Shared source validation rejects malformed or oversized selectors rather than falling back to unrelated inventory. Synthetic tests exercise an opening arriving before its purchase completes, independent purchases, and a retry without replay. No existing records, jobs, or deployment were changed.
+
+## 2026-12-10 — Select an isolated Sheets and Apps Script portability prototype
+
+The owner excluded actions with possible extra charges. Documented an isolated, no-billing candidate using the current intake contract and an owner-only Apps Script adapter, rather than changing the live Cloud Run stack or reinstalling old V2. A synthetic snapshot restores and renders identical stock, history, and calendar content with the existing renderer. Routing, host-library dependencies, protection, quotas, and a verified up-to-date export still need testing before any live use. No deployment, live migration, storage or data change was made.

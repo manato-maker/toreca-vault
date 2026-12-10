@@ -1,0 +1,19 @@
+# No-additional-cost path for Toreca Vault
+
+Decision: prototype a private, owner-only web app using Apps Script and Google Sheets, keeping the current intake contract and reusing the current reducer and screen renderer. Keep the Cloud Run/Firestore deployment and the older Apps Script project unchanged. The prototype is not a cutover or a migration authorization.
+
+## Why this path
+
+- The current Cloud Run stack can fit within the free allowance but doesn't cap charges. Reusing an existing image would not apply the latest code and would not cap usage. A billing alert is not a hard stop.
+- A new private Apps Script project on its default project and an existing-account spreadsheet avoid Cloud Run, Artifact Registry, pay-as-you-go Firestore, external price APIs, and extra Scheduler jobs. Sheets API quota errors do not bill; ordinary Apps Script quotas interrupt executions. Treat storage/account capacity and quotas as hard operating constraints: do not sign up for a paid plan, raise quotas by switching billing tiers, or enable any billable endpoint.
+- Using only a static host would preserve an interface but has no durable private writer. The Apps Script route can preserve both the existing intake format and an authenticated read-only display.
+
+Official references: [Cloud Run pricing](https://cloud.google.com/run/pricing), [budget limits](https://docs.cloud.google.com/billing/docs/how-to/budgets), [Sheets API quotas and pricing](https://developers.google.com/workspace/sheets/api/limits), [Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas), [Apps Script web app access](https://developers.google.com/apps-script/guides/web).
+
+## Prototype acceptance gates
+
+1. **Never rebuild history from Intake.** Require an existing verified latest snapshot that includes purchases, sales, stock, calendar records, and durable request IDs. Verify revision, digest and counts. The reviewed Sheets intake and old exports are not enough. If an up-to-date export cannot be verified without a potentially billable action, stop before live migration.
+2. **Prototype against synthetic data in a private scratch spreadsheet.** Keep canonical tables, request ledger and receipts in the same workbook so a single Sheets batch can update them atomically. Use a script-wide lock and deterministic per-report IDs. A timed-out response must read back the same receipt, not apply twice. Do not store snapshots in Apps Script Properties. Do not add triggers to the current intake or allow two implementations to write the same live data.
+3. **Reuse the dashboard rather than redesign it.** A synthetic snapshot round trip already renders the same asset, stock, calendar and history HTML. Integration work remains: the current renderer calls browser/Node helpers transitively, server authentication is tied to IAP, and month/history links target the Cloud Run route. Retain the renderer and rules; adapt only their environment, routing and auth first. The Apps Script access setting must be owner-only, and no public link, anonymous access, OAuth token, or private data may be committed.
+4. **Bound the trigger and leave pending items retryable.** Start with one approved synthetic report, then measure a small batch and verify the Apps Script execution/trigger-runtime quota. If the cap is reached, leave later reports pending; do not spill over into Cloud Run.
+5. **Only consider a live switch after phone verification, a latest snapshot match and one exact receipt and dashboard readback.** The older Apps Script deployment, Cloud Run, Firestore, existing intake and all commercial integrations are out of scope during this prototype.
