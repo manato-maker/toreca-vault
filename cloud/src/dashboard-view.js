@@ -24,30 +24,47 @@ function date(value) {
 function category(lot) {
   return ['BOX', 'パック', 'カード'].includes(lot.category) ? lot.category : 'その他';
 }
+const RESULT_KIND = '結果発表';
+const MONTH = /^20\d{2}-(0[1-9]|1[0-2])$/;
+const FINAL_RESULT = new Set(['当選','落選','購入済']);
+function calendarDate(value) {
+  const day = String(value || '');
+  if (!/^20\d{2}-\d{2}-\d{2}$/.test(day)) return '';
+  const parsed = new Date(day + 'T00:00:00Z');
+  return Number.isFinite(+parsed) && parsed.toISOString().slice(0,10) === day ? day : '';
+}
 function eventsFor(lotteries) {
   const events = [];
-  for (const lottery of lotteries) {
-    const label = String(lottery.title || lottery.product || lottery.store || '抽選予定');
-    for (const [field, kind] of [['deadline', '応募締切'], ['resultDate', '結果発表'], ['receiveDeadline', '購入期限']]) {
-      const value = date(lottery[field]);
-      if (value) events.push({ date: value, kind, label, store: String(lottery.store || ''), status: String(lottery.status || '') });
-    }
+  const seen = new Set();
+  for (const [index, lottery] of lotteries.entries()) {
+    if (!lottery || typeof lottery !== 'object') continue;
+    const label = String(lottery.title || lottery.product || '品名未登録');
+    const store = String(lottery.store || '').trim();
+    const status = String(lottery.status || '').trim();
+    const add = (value, kind) => {
+      const day = calendarDate(value);
+      if (!day) return;
+      // Coalesce repeated date fields on one application only; same item and
+      // store can have separate valid applications and different outcomes.
+      const key = JSON.stringify([index, day, kind]);
+      if (seen.has(key)) return;
+      seen.add(key);
+      events.push({ date:day, kind, label, store, status });
+    };
+    add(lottery.deadline, '応募締切');
+    add(lottery.resultDate, RESULT_KIND);
+    add(lottery.receiveDeadline, '購入期限');
     if (Array.isArray(lottery.resultDates)) {
-      for (const result of lottery.resultDates) {
-        const value = date(typeof result === 'string' ? result : result?.date);
-        if (value) events.push({ date: value, kind: '結果発表', label, store: String(lottery.store || ''), status: String(lottery.status || '') });
-      }
+      for (const result of lottery.resultDates) add(typeof result === 'string' ? result : result?.date, RESULT_KIND);
     }
   }
-  const seen = new Set();
-  return events.filter(e => {
-    const key = [e.date, e.kind, e.label, e.store].join('|');
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  }).sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
+  return events.sort((a,b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
 }
-function calendar(month, events, today) {
+function calendarLink(month, selected = '', anchor = 'calendar') {
+  return '/app?view=calendar&amp;month=' + esc(month) +
+    (selected ? '&amp;date=' + esc(selected) : '') + '#' + anchor;
+}
+function calendar(month, events, today, selected) {
   const parts = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
   const current = parts ? month : today.slice(0, 7);
   const [year, m] = current.split('-').map(Number);
@@ -62,12 +79,15 @@ function calendar(month, events, today) {
     if (day < 1 || day > days) { grid.push('<span class="day muted"></span>'); continue; }
     const d = current + '-' + String(day).padStart(2, '0');
     const count = byDate.get(d) || 0;
-    grid.push('<span class="day' + (today === d ? ' is-today' : '') + '"><span>' + day + '</span>' +
-      (count ? '<small>' + (count > 9 ? '9+' : count) + '件</small>' : '') + '</span>');
+    const label = d.replace(/-/g, '/') + (count ? ' 予定' + count + '件' : ' 予定なし');
+    grid.push('<a class="day' + (today === d ? ' is-today' : '') + (selected === d ? ' is-selected' : '') +
+      '" href="' + calendarLink(current, d, 'event-list') + '" aria-label="' + esc(label) + '"' +
+      (selected === d ? ' aria-current="date"' : '') + '><span>' + day + '</span>' +
+      (count ? '<small>' + (count > 9 ? '9+' : count) + '件</small>' : '') + '</a>');
   }
   const prev = new Date(Date.UTC(year, m - 2, 1)).toISOString().slice(0, 7);
   const next = new Date(Date.UTC(year, m, 1)).toISOString().slice(0, 7);
-  return '<div class="calendar-head"><a aria-label="前月" href="/app?month=' + prev + '#calendar">‹</a><strong>' + esc(year) + '年' + esc(m) + '月</strong><a aria-label="翌月" href="/app?month=' + next + '#calendar">›</a></div>' +
+  return '<div class="calendar-head"><a aria-label="前月" href="' + calendarLink(prev) + '">‹</a><strong>' + esc(year) + '年' + esc(m) + '月</strong><a aria-label="翌月" href="' + calendarLink(next) + '">›</a></div>' +
     '<div class="calendar-grid">' + ['日','月','火','水','木','金','土'].map((s,i) => '<span class="weekday w'+i+'">' + s + '</span>').join('') +
     grid.join('') + '</div>';
 }
@@ -107,7 +127,7 @@ function inventoryCard(lot, picked, offers = [], singleOffers = []) {
     (known(lot.unitCost) ? ' · 原価 ' + esc(money(lot.unitCost)) : ' · 原価未設定') + '</small></div></div>';
 }
 
-export function renderDashboard(snapshot, revision, monthOverride = '', now = new Date(), historyType = 'all', handoverDocId = '') {
+export function renderDashboard(snapshot, revision, monthOverride = '', now = new Date(), historyType = 'all', handoverDocId = '', { calendarOnly = false, selectedDate = '' } = {}) {
   if (!snapshot || Number(snapshot.schemaVersion) !== 2) throw new Error('invalid snapshot');
   const lots = Array.isArray(snapshot.inventoryLots) ? snapshot.inventoryLots.filter(l => num(l?.quantity) > 0) : [];
   const transactions = Array.isArray(snapshot.transactions) ? snapshot.transactions : [];
@@ -160,9 +180,12 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
   const stockQty = lots.reduce((n, lot) => n + num(lot.quantity), 0);
   const partiallyPriced = pricedCount < stockQty;
   const today = jstDate.format(now);
-  const month = /^20\d{2}-(0[1-9]|1[0-2])$/.test(monthOverride) ? monthOverride : today.slice(0, 7);
+  const requestedDate = calendarDate(selectedDate);
+  const month = MONTH.test(monthOverride) ? monthOverride : requestedDate.slice(0,7) || today.slice(0,7);
+  const selected = requestedDate.startsWith(month + '-') ? requestedDate : '';
   const events = eventsFor(lotteries);
-  const relevantEvents = events.filter(e => e.date.slice(0, 7) === month).slice(0, 30);
+  const monthEvents = events.filter(e => e.date.startsWith(month + '-'));
+  const relevantEvents = selected ? monthEvents.filter(e => e.date === selected) : monthEvents;
   // Keep the overview short; category-specific views must not hide older sales.
   const types = ['all', 'purchase', 'sale', 'opening', 'inventory-count'];
   const selectedType = types.includes(historyType) ? historyType : 'all';
@@ -203,11 +226,32 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
         : '<p class="empty">このカテゴリーの在庫はありません。</p>') +
       '</section>';
   }).join('');
-  const eventRows = relevantEvents.length ? relevantEvents.map(e =>
-    '<div class="event"><span class="event-date">' + esc(e.date.slice(5).replace('-', '/')) +
-    '</span><span class="event-kind">' + esc(e.kind) + '</span><span class="event-description">' +
-    esc(e.label) + (e.store ? '<small>' + esc(e.store) + '</small>' : '') + '</span></div>').join('')
-    : '<p class="empty">この月の登録済み予定はありません。</p>';
+  const renderEvent = e => {
+    const isResult = e.kind === RESULT_KIND;
+    const status = !isResult ? '' : FINAL_RESULT.has(e.status) ? e.status
+      : e.status === '応募前' ? '応募前' : e.date >= today ? '発表予定' : '結果未確認';
+    return '<div class="event"><time class="event-date" datetime="' + esc(e.date) + '">' + esc(e.date.slice(5).replace('-', '/')) +
+      '</time><span class="event-kind">' + esc(e.kind) + '</span><span class="event-description">' +
+      esc(e.label) + '<small>' + esc(e.store || '店舗未登録') + '</small>' +
+      (status ? '<small class="event-status">' + esc(status) + '</small>' : '') + '</span></div>';
+  };
+  const resultEvents = relevantEvents.filter(e => e.kind === RESULT_KIND);
+  const otherEvents = relevantEvents.filter(e => e.kind !== RESULT_KIND);
+  const isUpcoming = e => e.date >= today && !FINAL_RESULT.has(e.status) && e.status !== '応募前';
+  const upcoming = resultEvents.filter(isUpcoming);
+  const laterCheck = resultEvents.filter(e => !isUpcoming(e));
+  const eventGroup = (label, group) => group.length
+    ? '<h4 class="event-group">' + esc(label) + '</h4>' + group.map(renderEvent).join('') : '';
+  const calendarPanel = '<section class="panel" id="calendar"><div class="panel-top"><h2>予定カレンダー</h2>' +
+    '<span class="minor">発表日・購入期限</span></div>' + calendar(month,monthEvents,today,selected) +
+    '<div id="event-list" class="event-list"><h2>' + esc(selected ? selected.replace(/-/g,'/') : month) + ' の予定</h2>' +
+    (selected ? '<a class="minor calendar-all" href="' + calendarLink(month,'','event-list') + '">月全体の予定を見る</a>' : '') +
+    '<h3>抽選結果の発表日</h3>' +
+    (resultEvents.length ? eventGroup('これから発表', upcoming) + eventGroup('結果確認・過去の発表', laterCheck)
+      : '<p class="empty">発表日が登録された抽選はありません。</p>') +
+    '<h3 class="other-events">応募締切・購入期限</h3>' +
+    (otherEvents.length ? otherEvents.map(renderEvent).join('') : '<p class="empty">登録された締切・期限はありません。</p>') +
+    '</div></section>';
   const transactionRows = visibleTransactions.length ? visibleTransactions.map(t => {
     const breakdown = Array.isArray(t.breakdown) ? t.breakdown.slice(0, 8).map(item => {
       const name = String(item?.product || '').trim();
@@ -241,6 +285,7 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
       '<p class="meta">Googleアカウントで文書の閲覧権限が必要です。ダウンロードしたファイルは機密情報として扱ってください。ここからは編集・自動登録しません。</p></section>'
     : '';
   const css = `
+.event-list{scroll-margin-top:16px;margin-top:23px}.event-list h2{margin-bottom:8px}.event-list h3{font-size:15px;margin:14px 0 5px;color:var(--aqua)}.event-group{margin:10px 0 0;font-size:12px;color:var(--muted)}.calendar-all{text-decoration:underline}.event-status{font-weight:700}
 :root{color-scheme:dark;--bg:#0b1220;--card:#151f31;--line:#29394e;--txt:#edf5ff;--muted:#93a5bc;--aqua:#70e4d2;--purple:#9888ff}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP",system-ui,sans-serif;font-size:14px;line-height:1.5}
 a{color:inherit;text-decoration:none}main{max-width:1040px;margin:auto;padding:18px 16px 108px}header{max-width:1040px;margin:auto;padding:24px 16px 8px;display:flex;align-items:center;justify-content:space-between;gap:16px}
@@ -251,7 +296,7 @@ a{color:inherit;text-decoration:none}main{max-width:1040px;margin:auto;padding:1
 .warning{border:1px solid #5c4d39;background:#29261f;color:#f7d79f;border-radius:10px;padding:12px;margin-top:14px;font-size:12px}.stock-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,40%);align-items:start;gap:10px;padding:13px 0;border-bottom:1px solid var(--line)}.event,.history-row{display:flex;justify-content:space-between;gap:10px;padding:13px 0;border-bottom:1px solid var(--line)}.stock-row:last-child,.event:last-child,.history-row:last-child{border:0}
 .stock-main{min-width:0}.stock-name{min-width:0;font-weight:700;word-break:normal;overflow-wrap:anywhere}.stock-meta{display:flex;flex-wrap:wrap;gap:7px;align-items:center;color:var(--muted);font-size:11px;margin-top:6px}.pill{background:#25423f;color:var(--aqua);padding:3px 8px;border-radius:50px}.stock-money{display:flex;flex-direction:column;gap:2px;text-align:right;min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:normal}.stock-money span{color:var(--txt);font-size:12px}.stock-money small{color:var(--muted);font-size:10px;overflow-wrap:anywhere;word-break:normal}.quote-link{color:var(--aqua);text-decoration:underline}.shop-offers{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.shop-offer{font-size:10px;color:var(--muted);background:#202f40;border:1px solid var(--line);border-radius:7px;padding:4px 6px}.shop-offer a{color:var(--aqua);text-decoration:underline}
 .stock-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:13px 0 15px}.stock-filter{padding:12px 6px;text-align:center;background:#223a46;border:1px solid #345866;border-radius:12px;color:var(--aqua);font-size:12px;font-weight:700}.stock-filter:focus-visible{outline:2px solid var(--aqua)}.stock-category{scroll-margin-top:16px;margin-top:12px}.stock-category h3{font-size:16px;color:var(--aqua);display:flex;align-items:baseline;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);margin:0;padding:13px 0}.stock-category h3 small{font-size:11px;font-weight:400;color:var(--muted)}
-.calendar-head{display:flex;justify-content:space-between;align-items:center;margin:18px 0}.calendar-head a{background:#24344b;border-radius:10px;padding:5px 14px;font-size:24px}.calendar-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.weekday{text-align:center;color:var(--muted);font-size:11px;padding:5px}.w0{color:#ff9f9f}.w6{color:#a6afff}.day{min-height:50px;border-radius:9px;background:#1e2a3d;padding:7px;display:flex;flex-direction:column;gap:3px;align-items:flex-start}.day.muted{background:transparent}.day.is-today{outline:2px solid var(--aqua)}.day small{color:var(--aqua);font-size:10px}
+.calendar-head{display:flex;justify-content:space-between;align-items:center;margin:18px 0}.calendar-head a{background:#24344b;border-radius:10px;padding:5px 14px;font-size:24px}.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.weekday{text-align:center;color:var(--muted);font-size:11px;padding:5px}.w0{color:#ff9f9f}.w6{color:#a6afff}.day{min-height:50px;border-radius:9px;background:#1e2a3d;padding:7px;display:flex;flex-direction:column;gap:3px;align-items:flex-start}.day.muted{background:transparent}.day.is-today{outline:2px solid var(--aqua)}.day.is-selected{background:#24504d;box-shadow:inset 0 0 0 2px var(--aqua)}.day:focus-visible{outline:2px solid var(--purple)}.day small{color:var(--aqua);font-size:10px}
 .history-filters{display:flex;gap:8px;overflow-x:auto;padding:9px 0 13px;scrollbar-width:thin}.history-filter{white-space:nowrap;border:1px solid var(--line);padding:9px 12px;background:#213047;border-radius:12px;color:var(--txt);font-size:12px;min-width:64px;text-align:center}.history-filter.selected{background:#24504d;color:var(--aqua);border-color:var(--aqua);font-weight:700}.history-money{min-width:110px;display:flex;flex-direction:column;gap:4px;align-items:flex-end;text-align:right}.history-money span{font-size:12px;white-space:nowrap}.history-money small{color:var(--muted);font-size:11px}.event{align-items:center;justify-content:flex-start}.event-date{font-weight:750;color:var(--aqua);min-width:45px}.event-kind{font-size:11px;color:var(--muted);min-width:58px}.event-description{overflow-wrap:anywhere}.event-description small{display:block;color:var(--muted)}.history-row{align-items:center}.history-row b{display:block;overflow-wrap:anywhere}.history-row small{display:block;color:var(--muted);font-size:11px}.history-row>span{white-space:nowrap;font-size:12px}.positive{color:var(--aqua)}.empty{color:var(--muted);padding:15px 0}
 .bottom{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:space-around;background:#101b2deb;backdrop-filter:blur(16px);border-top:1px solid var(--line);padding:11px 6px max(17px,env(safe-area-inset-bottom));z-index:3}.bottom a{text-align:center;font-size:12px;min-width:60px;color:#e6effe}.bottom span{display:block;font-size:20px;color:var(--aqua)}
 footer{padding:30px 0;color:var(--muted);font-size:11px;text-align:center}.btn{background:#27433f;color:var(--aqua);font-size:12px;padding:10px 12px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center}.btn:focus-visible{outline:2px solid var(--aqua);outline-offset:2px}.handover-actions{display:flex;flex-wrap:wrap;gap:10px;margin:15px 0}
@@ -262,7 +307,7 @@ footer{padding:30px 0;color:var(--muted);font-size:11px;text-align:center}.btn{b
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1220"><title>Toreca Vault · ステージング</title><style>${css}</style></head><body>
 <header><div class="brand"><span class="brand-mark">TV</span><span>Toreca Vault</span></div><span class="tag">STAGING · 閲覧専用</span></header>
-<main id="top"><section class="intro"><div class="kicker">ASSET DASHBOARD</div><h1>資産ダッシュボード</h1>
+<main id="top">${calendarOnly ? calendarPanel : `<section class="intro"><div class="kicker">ASSET DASHBOARD</div><h1>資産ダッシュボード</h1>
 <p class="meta">更新 ${esc(today)} · V2 revision ${esc(revision)}</p></section>
 <div class="metrics">
 ${metric('在庫の参考評価額',pricedCount ? money(buybackTotal) : '未算定',pricedCount + '/' + stockQty + '点の参考価格を合算（未確認の参考価格を含む）' + (partiallyPriced ? '・一部未取得' : ''))}
@@ -276,12 +321,10 @@ ${metric('相場未取得',noPrice + '点','古い買取提示額も未取得に
 <section class="panel" id="inventory"><div class="panel-top"><h2>在庫一覧</h2><span class="minor">${lots.length}ロット</span></div>
 ${rows.length ? stockFilters + stockCategoryRows : '<p class="empty">在庫がありません。</p>'}
 </section>
-<section class="panel" id="calendar"><div class="panel-top"><h2>予定カレンダー</h2><span class="minor">抽選・購入期限</span></div>
-${calendar(month,events,today)}<h2 style="margin-top:23px">${esc(month)} の予定</h2>${eventRows}
-</section>
+${calendarPanel}
 <section class="panel" id="history"><div class="panel-top"><h2>取引履歴</h2><span class="minor">${historyCountLabel}</span></div>${historyFilters}${transactionRows}</section>
-${handoverSection}
+${handoverSection}`}
 <footer>読み取り専用 · Toreca Vault staging · データの登録・修正はできません</footer>
 </main>
-<nav class="bottom" aria-label="ページ内メニュー"><a href="#top" aria-label="上部へ"><span>⌂</span>資産</a><a href="#inventory"><span>▤</span>在庫</a><a href="#calendar"><span>▦</span>予定</a><a href="#history"><span>↗</span>履歴</a>${handoverSection ? '<a href="#handover"><span>☷</span>引継ぎ</a>' : ''}</nav></body></html>`;
+<nav class="bottom" aria-label="ページ内メニュー"><a href="${calendarOnly ? '/app' : ''}#top"><span>⌂</span>資産</a><a href="${calendarOnly ? '/app' : ''}#inventory"><span>▤</span>在庫</a><a href="${calendarLink(month)}"><span>▦</span>予定</a><a href="${calendarOnly ? '/app' : ''}#history"><span>↗</span>履歴</a>${handoverSection && !calendarOnly ? '<a href="#handover"><span>☷</span>引継ぎ</a>' : ''}</nav></body></html>`;
 }

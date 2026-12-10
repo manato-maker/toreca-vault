@@ -301,3 +301,50 @@ test('the existing dashboard renders identically after a synthetic sheet storage
   assert.equal(html, render(CURRENT.payload));
   for (const section of ['資産ダッシュボード', '在庫一覧', '予定カレンダー', '取引履歴']) assert.ok(html.includes(section));
 });
+
+test('calendar opens announced dates first and does not mistake deadlines, invalid or past dates for pending results', () => {
+  const sample = {
+    ...SNAPSHOT,
+    lotteries: [
+      { id:'1', title:'試験A', store:'試験店', status:'応募済', resultDate:'2026-11-21', resultDates:['2026-11-21'], deadline:'2026-11-10', receiveDeadline:'2026-11-25' },
+      { id:'2', title:'試験A', store:'試験店', status:'落選', resultDate:'2026-11-21' },
+      { id:'3', title:'過去未確認', resultDate:'2026-11-11', status:'応募済' },
+      { id:'4', title:'日付なし抽選', resultDate:'2026-11-31' },
+      { id:'5', title:'応募前抽選', resultDate:'2026-11-22', status:'応募前' }
+    ]
+  };
+  const html = renderDashboard(sample, 1, '2026-11', new Date('2026-11-13T04:00:00Z'), 'all', '', { calendarOnly:true });
+  const upcoming = html.split('これから発表</h4>')[1].split('結果確認・過去の発表')[0];
+  assert.match(upcoming, /11\/21.*試験A.*試験店.*発表予定/);
+  assert.equal((upcoming.match(/試験A/g) || []).length, 1);
+  assert.doesNotMatch(upcoming, /落選|過去未確認|応募前抽選|11\/25/);
+  assert.match(html, /試験A.*落選/);
+  assert.match(html, /過去未確認.*結果未確認/);
+  assert.doesNotMatch(html, /日付なし抽選/);
+  assert.match(html, /応募締切・購入期限.*11\/10.*11\/25/);
+});
+
+test('the mobile calendar entry point links the entire date cell, includes every selected-day item, and never shows unrelated sections', async () => {
+  const store = { async read() { return { ...CURRENT, payload:{ ...CURRENT.payload, lotteries:[
+    ...Array.from({length:36}, (_, i) => ({ id:String(i), title:'同日商品'+i+'番', store:'架空店', resultDate:'2026-11-23', status:'応募済' })),
+    {id:'other', title:'別日の商品', store:'別店舗', resultDate:'2026-11-25'},
+    {id:'purchase', title:'同日の購入期限', store:'架空店', receiveDeadline:'2026-11-23'}
+  ]} }; } };
+  await withDashboard(store, async () => true, async base => {
+    const headers = {'x-goog-iap-jwt-assertion':'synthetic'};
+    const res = await fetch(base + '/app?view=calendar&month=2026-11&date=2026-11-23', {headers});
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.match(html, /class="day is-selected" href="\/app\?view=calendar&amp;month=2026-11&amp;date=2026-11-23#event-list"[^>]+aria-current="date"/);
+    assert.match(html, /date=2026-11-24#event-list[^>]+予定なし/);
+    assert.match(html, /同日商品0番/);
+    assert.match(html, /同日商品35番/);
+    assert.match(html, /同日の購入期限/);
+    assert.doesNotMatch(html, /別日の商品|<section[^>]+id="(?:history|inventory)"/);
+    assert.match(html, /view=calendar&amp;month=2026-12#calendar/);
+    const empty = await fetch(base + '/app?view=calendar&month=2026-11&date=2026-11-24', {headers});
+    assert.match(await empty.text(), /2026\/11\/24 の予定.*発表日が登録された抽選はありません/);
+    const invalid = await fetch(base + '/app?view=calendar&month=2026-11&date=2026-11-31', {headers});
+    assert.match(await invalid.text(), /2026-11 の予定/);
+  });
+});
