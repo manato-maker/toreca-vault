@@ -5,6 +5,7 @@ import { GoogleAuth, OAuth2Client } from 'google-auth-library';
 import { createFirestoreStore } from '../src/firestore-store.js';
 import { createFirestoreCommandQueue } from '../src/firestore-command-queue.js';
 import { createGoogleSheetsIntakeProvider } from '../src/google-sheets-intake-provider.js';
+import { stagingSheetsProvider } from './staging-sheets-auth.js';
 import { runSingleStagingSale } from './single-staging-sale.js';
 
 const PROJECT = 'project-8ff0bbc4-675d-4596-a8a';
@@ -41,8 +42,13 @@ async function main() {
   const token = gcloud('auth','print-access-token','--quiet');
   if (!/^[A-Za-z0-9._~-]+$/.test(token)) stop('Cloud Shell sign-in unavailable');
   const scopedFetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(20000), redirect: 'error' });
-  const provider = createGoogleSheetsIntakeProvider({ spreadsheetId: sheet, getAccessToken: async()=>token, fetchImpl: scopedFetch });
-  await provider.probeRead().catch(()=>stop('Sheets access unavailable; no writes attempted'));
+  const provider = await stagingSheetsProvider({
+    callerToken:token, account:revision.spec?.serviceAccountName,
+    projectId:PROJECT, projectNumber:'235108293761', writable:mode==='--apply-approved-one',
+    makeProvider:accessToken=>createGoogleSheetsIntakeProvider({
+      spreadsheetId:sheet, getAccessToken:async()=>accessToken, fetchImpl:scopedFetch
+    })
+  });
   const oauth = new OAuth2Client();
   oauth.setCredentials({access_token:token});
   const auth = new GoogleAuth({authClient:oauth,projectId:PROJECT});
@@ -57,7 +63,8 @@ async function main() {
 
 const safe = ['invalid exact-row approval','unexpected Firestore environment','wrong staging project',
   'verified zero-traffic revision absent','staging bindings do not match','Cloud Shell sign-in unavailable',
-  'Sheets access unavailable; no writes attempted','source changed','a matching or possibly matching sale already exists',
+  'Sheets probe failed before writes','verified staging Sheets identity unavailable',
+  'existing staging Sheets authorization unavailable','staging runtime could not read the intake sheet','source changed','a matching or possibly matching sale already exists',
   'receipt exists without matching queue entry','queue is busy or requires review','final receipt and canonical data disagree',
   'single command not complete; no automatic retry','canonical readback did not verify the sale'];
 main().catch(error=>{
