@@ -1,0 +1,65 @@
+name: Toreca Vault staging candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Full tested commit on the intake development branch
+        required: true
+        type: string
+      approve_cloud_build:
+        description: Approve one staging build after checking billing and quotas
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: tv-staging-intake-candidate
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'manato-maker/toreca-vault' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'manato-maker' &&
+      github.triggering_actor == 'manato-maker' &&
+      inputs.approve_cloud_build
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    environment: staging-intake-candidate
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Verify source, CI, and isolated identity configuration
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PROVIDER: ${{ secrets.TV_CANDIDATE_WIF_PROVIDER }}
+          RELEASE_IDENTITY: ${{ secrets.TV_CANDIDATE_DEPLOYER_SA }}
+          BUILD_IDENTITY: ${{ secrets.TV_CANDIDATE_BUILD_SA }}
+        run: |
+          python3 -m unittest discover -s cloud/test -p test_staging_intake_candidate.py
+          python3 cloud/scripts/staging-intake-candidate.py preflight
+      - name: Authenticate to staging with short-lived credentials
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ secrets.TV_CANDIDATE_WIF_PROVIDER }}
+          service_account: ${{ secrets.TV_CANDIDATE_DEPLOYER_SA }}
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+      - name: Create and verify a private zero-traffic candidate
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          GH_TOKEN: ${{ github.token }}
+          BUILD_IDENTITY: ${{ secrets.TV_CANDIDATE_BUILD_SA }}
+        run: python3 cloud/scripts/staging-intake-candidate.py stage
