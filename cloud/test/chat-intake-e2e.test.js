@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { emptyV2 } from '../../v2/core.js';
-import { createGoogleSheetsIntakeProcessor } from '../src/google-sheets-intake.js';
+import { createGoogleSheetsIntakeProcessor, createScopedGoogleSheetsIntakeProcessor, fingerprintNewIntakeRow } from '../src/google-sheets-intake.js';
 import { createGoogleSheetsIntakeStatusProcessor } from '../src/google-sheets-intake-status.js';
 import { processQueuedCommand } from '../src/command-worker.js';
+import { createDashboardServer } from '../src/dashboard-server.js';
 
 const SPREADSHEET_ID = '1abcdefghijklmnopqrstuvwxyz0123456789';
 const digest = (value) => createHash('sha256').update(value).digest('hex');
@@ -121,7 +122,7 @@ function harness(commands) {
     provider, queue, spreadsheetId: SPREADSHEET_ID, now: () => 300
   });
   return {
-    intake, reconcile, rows, receipts, queue, store,
+    intake, reconcile, rows, receipts, queue, store, provider,
     async process(requestId) {
       return processQueuedCommand({
         queue, store, requestId, clock: () => 250
@@ -198,4 +199,79 @@ test('uncertain lottery stays review-only; never queued or written as an applica
   assert.equal(h.rows[0].values[4], 'lottery-identity-missing');
   assert.equal(h.readState().revision, 0);
   assert.deepEqual(await h.reconcile(), { checked: 0, finalized: 0, pending: 0 });
+});
+
+const scopedPurchase = i => ({
+  requestId: 'normalchat:synthetic:canary:' + i, type: 'purchase', product: 'Synthetic BOX ' + i,
+  category: 'BOX', condition: 'あり', quantity: 1, unitCost: 100, date: '2026-11-14', store: 'Synthetic shop'
+});
+
+test('one approved row reaches the dashboard without scanning neighbors or moving the cursor', async (t) => {
+  const h = harness([scopedPurchase(1), scopedPurchase(2), scopedPurchase(3)]);
+  const requests = [];
+  const run = createScopedGoogleSheetsIntakeProcessor({
+    provider: {
+      ...h.provider,
+      async readRows(input) { requests.push(input); return h.provider.readRows(input); }
+    },
+    queue: h.queue, spreadsheetId: SPREADSHEET_ID, rowNumber: 3,
+    sourceFingerprint: fingerprintNewIntakeRow(h.rows[1])
+  });
+  assert.deepEqual(await run(), { seen: 1, enqueued: 1, duplicate: 0, review: 0, skipped: 0 });
+  assert.ok(requests.length >= 2);
+  assert.ok(requests.every(input => input.startRow === 3 && input.limit === 1));
+  assert.deepEqual(h.rows.map(row => row.values[3]), ['new', 'queued', 'new']);
+  assert.equal(h.getCursor(), 2);
+  assert.equal(h.readState().revision, 0);
+  await assert.rejects(run(), /exact new source row/);
+  assert.equal((await h.process(scopedPurchase(2).requestId)).resultCode, 'v2-applied');
+  assert.equal((await h.reconcile()).finalized, 1);
+  assert.deepEqual(h.rows.map(row => row.values[3]), ['new', 'v2-applied', 'new']);
+  assert.equal(h.readState().payload.inventoryLots.length, 1);
+  assert.equal(h.readState().payload.transactions.length, 1);
+  assert.equal(h.getCursor(), 2);
+
+  const dashboard = createDashboardServer({ store: h.store, verifyIap: async () => true });
+  await new Promise(resolve => dashboard.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => dashboard.close(resolve)));
+  const response = await fetch('http://127.0.0.1:' + dashboard.address().port + '/app?type=purchase', {
+    headers: { 'x-goog-iap-jwt-assertion': 'synthetic-test-assertion' }
+  });
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.equal([...html.matchAll(/class="stock-name">Synthetic BOX 2</g)].length, 1);
+  assert.equal([...html.matchAll(/class="history-row"><div><b>Synthetic BOX 2</g)].length, 1);
+  assert.doesNotMatch(html, /Synthetic BOX [13]</);
+});
+
+test('a changed scoped source is rejected without a queue or receipt mutation', async () => {
+  const h = harness([scopedPurchase(1), scopedPurchase(2)]);
+  const run = createScopedGoogleSheetsIntakeProcessor({
+    provider: h.provider, queue: h.queue, spreadsheetId: SPREADSHEET_ID, rowNumber: 3,
+    sourceFingerprint: fingerprintNewIntakeRow(h.rows[1])
+  });
+  h.rows[1].values[1] = JSON.stringify({ ...scopedPurchase(2), unitCost: 200 });
+  await assert.rejects(run(), /source no longer matches approval/);
+  assert.deepEqual(h.receipts, []);
+  assert.deepEqual(await h.queue.listIntakeReceipts(), []);
+  assert.equal(h.getCursor(), 2);
+});
+
+test('a changed source between initial read and enqueue cannot reach the durable queue', async () => {
+  const h = harness([scopedPurchase(1)]);
+  let reads = 0;
+  const run = createScopedGoogleSheetsIntakeProcessor({
+    provider: {
+      ...h.provider,
+      async readRows(input) {
+        if (++reads === 2) h.rows[0].values[1] = JSON.stringify({ ...scopedPurchase(1), unitCost: 200 });
+        return h.provider.readRows(input);
+      }
+    },
+    queue: h.queue, spreadsheetId: SPREADSHEET_ID, rowNumber: 2,
+    sourceFingerprint: fingerprintNewIntakeRow(h.rows[0])
+  });
+  await assert.rejects(run(), error => /source no longer matches approval/.test(error.cause?.message));
+  assert.deepEqual(h.receipts, []);
+  assert.deepEqual(await h.queue.listIntakeReceipts(), []);
 });

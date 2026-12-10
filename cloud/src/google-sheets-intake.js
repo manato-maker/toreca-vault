@@ -236,3 +236,72 @@ export function createGoogleSheetsIntakeProcessor({ provider, queue, cursorStore
   };
 }
 
+
+/** A commit to the exact approved existing row and all four source values. */
+export function fingerprintNewIntakeRow(row) {
+  if (!Number.isSafeInteger(row?.rowNumber) || row.rowNumber < 2 || row.rowNumber > 100_001
+    || !Array.isArray(row.values) || row.values.length !== 4
+    || row.values.some(value => typeof value !== 'string') || row.values[3] !== 'new') {
+    throw new Error('scoped intake requires one exact new source row');
+  }
+  return createHash('sha256').update(JSON.stringify([row.rowNumber, ...row.values])).digest('hex');
+}
+
+/**
+ * Single-row canary primitive, not an HTTP endpoint or scheduled job. Reuses
+ * normal intake parsing, request ID, business-event deduplication and receipt
+ * handling without accepting a live cursor or reading any unrelated rows.
+ * Callers must verify staging permissions, record approval and canonical safety
+ * before invocation. It enqueues; it does not run the command or prove UI state.
+ */
+export function createScopedGoogleSheetsIntakeProcessor({
+  provider, queue, spreadsheetId, rowNumber, sourceFingerprint, now = Date.now
+} = {}) {
+  if (!provider || typeof provider.readRows !== 'function' || typeof provider.writeReceipt !== 'function'
+    || !queue || typeof queue.enqueue !== 'function') {
+    throw new TypeError('scoped intake requires the normal provider and durable queue');
+  }
+  if (!Number.isSafeInteger(rowNumber) || rowNumber < 2 || rowNumber > 100_001
+    || typeof sourceFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(sourceFingerprint)) {
+    throw new TypeError('scoped intake requires an exact approved source fingerprint');
+  }
+  async function readExactRow() {
+    const rows = await provider.readRows({ startRow: rowNumber, limit: 1 });
+    if (!Array.isArray(rows) || rows.length !== 1 || rows[0]?.rowNumber !== rowNumber
+      || fingerprintNewIntakeRow(rows[0]) !== sourceFingerprint) {
+      throw new Error('scoped intake source no longer matches approval');
+    }
+    // Stop invalid reports before writing even a review receipt.
+    return { row: rows[0], parsed: parseGoogleSheetsIntakeRow(rows[0]) };
+  }
+  return createGoogleSheetsIntakeProcessor({
+    spreadsheetId, maxRowsPerRun: 1, now,
+    cursorStore: {
+      async read() { return { nextRow: rowNumber }; },
+      async advance({ expectedNextRow, nextRow }) {
+        return expectedNextRow === rowNumber && nextRow === rowNumber + 1;
+      }
+    },
+    provider: {
+      async readRows({ startRow, limit }) {
+        if (startRow !== rowNumber || limit !== 1) throw new Error('scoped intake read outside approval');
+        return [(await readExactRow()).row];
+      },
+      async writeReceipt(targetRow, receipt, sourceRequestId) {
+        if (targetRow !== rowNumber || (await readExactRow()).parsed.requestId !== sourceRequestId) {
+          throw new Error('scoped intake receipt outside approval');
+        }
+        return provider.writeReceipt(targetRow, receipt, sourceRequestId);
+      }
+    },
+    queue: {
+      async enqueue(input) {
+        const { parsed } = await readExactRow();
+        if (input.requestId !== parsed.requestId || input.intakeReceipt?.rowNumber !== rowNumber) {
+          throw new Error('scoped intake queue outside approval');
+        }
+        return queue.enqueue(input);
+      }
+    }
+  });
+}

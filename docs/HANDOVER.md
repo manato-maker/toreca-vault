@@ -117,3 +117,7 @@ Added a runner for the Firestore half that uses the owner’s existing transient
 ## 2026-12-10 — Verify settled intake receipts without replay
 
 The status reconciler now checks that its current queue record is still bound to the same sheet and row, uses the stable settled timestamp, and requires a positive Sheets readback before finalizing. Firestore compares the source and settled result again in the finalization transaction. An already-finalized matching Sheets row uses a read-only check instead of a new write; conflicts remain visible without overwriting the row. Synthetic reconciler, Firestore queue, and Chat intake tests cover exact retries, changed receipt bindings, missing timestamps, and unverified readbacks. This does not replay owner data, change staging traffic, or prove that live chat intake works.
+
+## 2026-12-10 — Exercise an exact single intake report without releasing the backlog
+
+Added a single-row canary primitive that reuses the normal intake path and requires the exact previously reviewed source row. It rechecks the source before queuing and acknowledging it, never reads another row, and has no access to the live append cursor. A synthetic integration test checks queue application, receipt readback, and a fresh dashboard response for exactly one inventory and history entry while neighboring reports remain untouched. No endpoint, cloud access change, deployment, or live writes were made. A future authorized staging caller still needs to check canonical safety and run live readback separately.
