@@ -81,3 +81,7 @@ Reconciled the foundation and main in a separate review branch. The shared CI ru
 ## 2026-12-10 — Zero-traffic staging candidate verified
 
 The reviewed foundation revision was deployed to the existing staging service at zero routed traffic. An authenticated read-only probe from the candidate runtime reached Intake, cursor, queue, and canonical Firestore state. No production deployment, traffic change, worker retry, or record mutation was performed. The preview requires review before the existing Scheduler may be allowed to process records. Normal chat write-through and mobile readback are not verified.
+
+## 2026-12-10 — Bounded pre-promotion intake counts
+
+Added a read-only summary for the already deployed, exact zero-traffic candidate. It compares the private candidate and existing Scheduler bindings; it emits only fixed outcome/status counts and never exposes row numbers, token, IDs, or values. Malformed responses, redirects, an unexpected tag, public access, or a traffic change stop the check. The sampled counts cannot clear a promotion or establish that receipts are final; a queue or unapplied records require independent review. No build, route change, worker call, or data write is part of this tool. Local offline tests pass. Live execution needs an authorized account.
