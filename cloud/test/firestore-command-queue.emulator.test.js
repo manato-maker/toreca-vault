@@ -122,6 +122,7 @@ test('Firestore Emulator recovers a dropped intake receipt and shows one purchas
       }
       row.splice(3, 4, receipt.status, receipt.resultCode, receipt.acceptedRequestId, receipt.processedAtMs);
       receipts.push({ rowNumber, ...receipt });
+      return { updated: true };
     }
   };
   let dashboard;

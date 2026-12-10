@@ -226,3 +226,26 @@ test('direct API command with the same request ID must not masquerade as a Sheet
     { status: 'collision', accepted: false });
   assert.deepEqual(await queue.listIntakeReceipts(), []);
 });
+
+test('queue receipt finalization compares the source and settled outcome transactionally', async () => {
+  const queue = createFirestoreCommandQueue(fakeFirestore());
+  const requestId = 'sheet:synthetic:finalize';
+  const source = { rowNumber: 3, spreadsheetIdHash: 'a'.repeat(64) };
+  await queue.enqueue({
+    requestId, command: { requestId, type: 'purchase', product: 'Synthetic', quantity: 1 },
+    intakeReceipt: source, now: 10
+  });
+  const claimed = await queue.claim(requestId, { now: 20 });
+  const prior = { status: 'done', resultCode: 'v2-applied', updatedAtMs: 30 };
+  await queue.finish(requestId, claimed.claimToken, { outcome: 'done', resultCode: 'v2-applied', now: 31 });
+  const check = (expectedReceipt, expectedResult) => queue.setIntakeReceiptStatus(requestId, {
+    state: 'final', now: 50, expectedReceipt, expectedResult
+  });
+  const exact = { ...prior, updatedAtMs: 31 };
+  for (const result of [await check({ ...source, rowNumber: 4 }, exact), await check(source, prior)]) {
+    assert.deepEqual(result, { updated: false, status: 'receipt-conflict' });
+  }
+  assert.equal((await queue.inspect(requestId)).intakeReceipt.state, 'queued');
+  assert.deepEqual(await check(source, exact), { updated: true, status: 'final', duplicate: false });
+  assert.deepEqual(await check(source, exact), { updated: true, status: 'final', duplicate: true });
+});

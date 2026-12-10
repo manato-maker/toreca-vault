@@ -43,17 +43,31 @@ export function createGoogleSheetsIntakeStatusProcessor({ provider, queue, sprea
         throw new Error('command queue returned an invalid intake receipt reference');
       }
       const queueRow = await queue.inspectByRequestIdHash(ref.requestIdHash);
-      if (!queueRow || queueRow.requestId !== ref.requestId) throw new Error('intake queue correlation did not match');
+      if (!queueRow || queueRow.requestId !== ref.requestId
+        || queueRow.intakeReceipt?.spreadsheetIdHash !== ref.spreadsheetIdHash
+        || queueRow.intakeReceipt?.rowNumber !== ref.rowNumber) {
+        throw new Error('intake queue correlation did not match');
+      }
       result.checked++;
       if (queueRow.status === 'pending') { result.pending++; continue; }
       if (queueRow.status === 'processing') { result.pending++; continue; }
       const receipt = finalReceipt(queueRow);
       if (!receipt) { result.pending++; continue; }
-      await provider.writeReceipt(ref.rowNumber, {
+      // Never manufacture a fresh timestamp: after a lost response the exact
+      // same final receipt must still match the provider's verify-only path.
+      if (!Number.isSafeInteger(queueRow.updatedAtMs) || queueRow.updatedAtMs < 0) {
+        throw new Error('final intake receipt could not be recorded without a stable queue timestamp');
+      }
+      const verified = await provider.writeReceipt(ref.rowNumber, {
         status: receipt.status, resultCode: receipt.resultCode, acceptedRequestId: ref.requestId,
-        processedAtMs: Number.isSafeInteger(queueRow.updatedAtMs) ? queueRow.updatedAtMs : now()
+        processedAtMs: queueRow.updatedAtMs
+      }, ref.requestId);
+      if (verified?.updated !== true) throw new Error('intake receipt readback did not match');
+      const marked = await queue.setIntakeReceiptStatus(ref.requestId, {
+        state: 'final', now: now(),
+        expectedReceipt: { spreadsheetIdHash: ref.spreadsheetIdHash, rowNumber: ref.rowNumber },
+        expectedResult: { status: queueRow.status, resultCode: queueRow.resultCode || '', updatedAtMs: queueRow.updatedAtMs }
       });
-      const marked = await queue.setIntakeReceiptStatus(ref.requestId, { state: 'final', now: now() });
       if (!marked.updated) throw new Error('final intake receipt could not be recorded');
       result.finalized++;
     }

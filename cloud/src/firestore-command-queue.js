@@ -273,15 +273,27 @@ export function createFirestoreCommandQueue(db, collectionPath = 'torecaVaultV2/
       });
     },
 
-    async setIntakeReceiptStatus(requestId, { state, now = Date.now() } = {}) {
+    async setIntakeReceiptStatus(requestId, { state, now = Date.now(), expectedReceipt, expectedResult } = {}) {
       safeNow(now);
       if (!['queued', 'processing', 'final'].includes(state)) throw new TypeError('intake receipt state is invalid');
+      const expectedSource = normalizeIntakeReceipt(expectedReceipt);
+      if (expectedResult && (!['done', 'review'].includes(expectedResult.status)
+        || typeof expectedResult.resultCode !== 'string'
+        || !Number.isSafeInteger(expectedResult.updatedAtMs) || expectedResult.updatedAtMs < 0)) {
+        throw new TypeError('expected intake queue result is invalid');
+      }
       const ref = refFor(requestId);
       return db.runTransaction(async (transaction) => {
         const snapshot = await transaction.get(ref);
         if (!snapshot.exists) return { updated: false, status: 'missing' };
         const current = snapshot.data();
         if (!current.intakeReceipt) return { updated: false, status: 'not-intake' };
+        if ((expectedSource && (current.intakeReceipt.spreadsheetIdHash !== expectedSource.spreadsheetIdHash
+          || current.intakeReceipt.rowNumber !== expectedSource.rowNumber))
+          || (expectedResult && (current.status !== expectedResult.status
+            || (current.resultCode || '') !== expectedResult.resultCode || current.updatedAtMs !== expectedResult.updatedAtMs))) {
+          return { updated: false, status: 'receipt-conflict' };
+        }
         if (current.intakeReceipt.state === 'final') return { updated: true, status: 'final', duplicate: true };
         transaction.set(ref, {
           ...current,

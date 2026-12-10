@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { createGoogleSheetsIntakeProvider } from '../src/google-sheets-intake-provider.js';
 import { createGoogleSheetsIntakeStatusProcessor } from '../src/google-sheets-intake-status.js';
 
-const sha = (value) => value.repeat(64).slice(0, 64);
 const spreadsheetId = '1abcdefghijklmnopqrstuvwxyz0123456789';
 const spreadsheetIdHash = createHash('sha256').update(spreadsheetId).digest('hex');
 const requestHash = (value) => createHash('sha256').update(value).digest('hex');
@@ -13,7 +13,12 @@ function makeQueue(rows) {
   return {
     writes,
     async listIntakeReceipts() { return rows.map((row) => ({ ...row.ref })); },
-    async inspectByRequestIdHash(hash) { return rows.find((row) => row.ref.requestIdHash === hash)?.queueRow || null; },
+    async inspectByRequestIdHash(hash) {
+      const record = rows.find((row) => row.ref.requestIdHash === hash);
+      if (!record?.queueRow) return null;
+      const { spreadsheetIdHash, rowNumber } = record.ref;
+      return { intakeReceipt: { spreadsheetIdHash, rowNumber }, ...record.queueRow };
+    },
     async setIntakeReceiptStatus(requestId, input) { writes.push({ requestId, ...input }); return { updated: true }; }
   };
 }
@@ -29,7 +34,7 @@ test('intake status reconciliation distinguishes V2 readback verified, duplicate
   const queue = makeQueue(rows);
   const receipts = [];
   const run = createGoogleSheetsIntakeStatusProcessor({
-    provider: { async writeReceipt(rowNumber, receipt) { receipts.push({ rowNumber, ...receipt }); } },
+    provider: { async writeReceipt(rowNumber, receipt) { receipts.push({ rowNumber, ...receipt }); return { updated: true }; } },
     queue,
     spreadsheetId,
     now: () => 1000
@@ -72,4 +77,63 @@ test('status worker rejects malformed references before touching Sheets', async 
   });
   await assert.rejects(run(), /invalid intake receipt reference/);
   assert.equal(calls, 0);
+});
+
+const settledRequestId = 'sheet:settled:synthetic';
+const settled = (overrides = {}) => ({
+  ref: { requestId: settledRequestId, requestIdHash: requestHash(settledRequestId), spreadsheetIdHash, rowNumber: 4 },
+  queueRow: { requestId: settledRequestId, status: 'done', resultCode: 'v2-applied', updatedAtMs: 420, ...overrides }
+});
+
+test('the same already-finalized receipt reconciles by readback only', async () => {
+  const queue = makeQueue([settled()]);
+  const calls = [];
+  const replies = [
+    { properties: { title: 'Toreca Vault New App Intake' }, sheets: [{ properties: { title: 'Intake' } }] },
+    { values: [[settledRequestId, '{}', '', 'v2-applied']] },
+    { values: [['v2-applied', 'canonical-readback-verified', settledRequestId, 420]] }
+  ];
+  const provider = createGoogleSheetsIntakeProvider({
+    spreadsheetId, getAccessToken: async () => 'synthetic-access-token',
+    fetchImpl: async (_url, init) => {
+      calls.push(init.method);
+      return Response.json(replies.shift());
+    }
+  });
+  const run = createGoogleSheetsIntakeStatusProcessor({ provider, queue, spreadsheetId, now: () => 999 });
+  assert.deepEqual(await run(), { checked: 1, finalized: 1, pending: 0 });
+  assert.deepEqual(calls, ['GET', 'GET', 'GET']);
+  assert.deepEqual(queue.writes, [{
+    requestId: settledRequestId, state: 'final', now: 999,
+    expectedReceipt: { spreadsheetIdHash, rowNumber: 4 },
+    expectedResult: { status: 'done', resultCode: 'v2-applied', updatedAtMs: 420 }
+  }]);
+});
+
+test('a changed receipt binding or missing stable timestamp never touches the sheet', async () => {
+  for (const [overrides, message] of [
+    [{ intakeReceipt: { rowNumber: 5, spreadsheetIdHash } }, /correlation did not match/],
+    [{ intakeReceipt: { rowNumber: 4, spreadsheetIdHash: '0'.repeat(64) } }, /correlation did not match/],
+    [{ updatedAtMs: undefined }, /without a stable queue timestamp/]
+  ]) {
+    const queue = makeQueue([settled(overrides)]);
+    let calls = 0;
+    const run = createGoogleSheetsIntakeStatusProcessor({
+      provider: { async writeReceipt() { calls++; return { updated: true }; } },
+      queue, spreadsheetId
+    });
+    await assert.rejects(run(), message);
+    assert.equal(calls, 0);
+    assert.deepEqual(queue.writes, []);
+  }
+});
+
+test('a provider result without confirmed readback does not finalize the queue', async () => {
+  const queue = makeQueue([settled()]);
+  const run = createGoogleSheetsIntakeStatusProcessor({
+    provider: { async writeReceipt() { return { updated: false }; } },
+    queue, spreadsheetId
+  });
+  await assert.rejects(run(), /intake receipt readback did not match/);
+  assert.deepEqual(queue.writes, []);
 });

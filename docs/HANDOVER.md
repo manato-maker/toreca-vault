@@ -113,3 +113,7 @@ Added and unit-tested the Firestore half of an alternative for environments that
 ## 2026-12-10 — Owner-side Firestore split runner
 
 Added a runner for the Firestore half that uses the owner’s existing transient Cloud Shell token without a Sheets token or service-account impersonation. It verifies the staging project, candidate and data bindings; tests only the existing Firestore permissions; and accepts one privately delivered, freshly checked intake snapshot over standard input. The public checkout contains no private source payload. Success identifies canonical readback only; finalize the original Sheet receipt separately, and do not use this as evidence of normal automatic intake. Synthetic tests pass. No change to the running service, traffic, credentials, live records, or scheduler.
+
+## 2026-12-10 — Verify settled intake receipts without replay
+
+The status reconciler now checks that its current queue record is still bound to the same sheet and row, uses the stable settled timestamp, and requires a positive Sheets readback before finalizing. Firestore compares the source and settled result again in the finalization transaction. An already-finalized matching Sheets row uses a read-only check instead of a new write; conflicts remain visible without overwriting the row. Synthetic reconciler, Firestore queue, and Chat intake tests cover exact retries, changed receipt bindings, missing timestamps, and unverified readbacks. This does not replay owner data, change staging traffic, or prove that live chat intake works.

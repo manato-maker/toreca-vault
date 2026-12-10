@@ -35,6 +35,7 @@ function harness(commands) {
       row.values = [...row.values.slice(0, 3),
         receipt.status, receipt.resultCode, receipt.acceptedRequestId, receipt.processedAtMs];
       receipts.push({ rowNumber, ...receipt });
+      return { updated: true };
     }
   };
   const cursorStore = {
