@@ -125,6 +125,29 @@ test('read-only intake health exposes only fixed error categories', async () => 
   assert.doesNotMatch(logs[0], /private details|HTTP 403/);
 });
 
+test('scheduler intake failure logs a safe upstream reason and returns a generic 503', async () => {
+  const logs = [];
+  const upstream = Object.assign(new Error('temporary upstream failure: private marker'), { code: 14 });
+  const failure = Object.assign(new Error('wrapped intake failure', { cause: upstream }), { intakeStage: 'intake' });
+  await withServer(createFakeStore(emptyV2()), async (base) => {
+    const response = await fetch(`${base}/internal/worker/sheets-intake`, {
+      method: 'POST',
+      headers: { 'x-cloudscheduler': 'true', 'x-cloudscheduler-scheduletime': '2026-12-01T09:00:00+09:00' }
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { ok: false, error: 'Google Sheets intake failed' });
+  }, {
+    commandsEnabled: true,
+    sheetsIntakeEnabled: true,
+    sheetsIntakeAuthorize: async () => true,
+    sheetsIntakeWorker: async () => { throw failure; },
+    intakeDiagnosticLogger: (line) => logs.push(JSON.parse(line))
+  });
+  assert.deepEqual(logs, [{
+    event: 'toreca-vault-intake-failure', stage: 'intake', reasonCode: 'google-api-unavailable'
+  }]);
+});
+
 test('scheduler health endpoint exposes only bounded heartbeat state and marks unhealthy ticks with 503', async () => {
   const healthy = {
     healthy: true, stale: false, lastScheduledAtMs: 1_000, lastCompletedAtMs: 1_010,

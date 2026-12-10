@@ -38,6 +38,12 @@ export function classifyIntakeFailure(stage, error) {
       return { stage: safeStage, reasonCode };
     }
   }
+  // Google gRPC clients attach a numeric status to the underlying Error;
+  // some wrappers preserve only its conventional '<code> <name>:' message.
+  if (chain.some((item) => item.code === 14
+    || (typeof item.message === 'string' && /^14 UNAVAILABLE(?:\s*:|$)/.test(item.message)))) {
+    return { stage: safeStage, reasonCode: 'google-api-unavailable' };
+  }
   return { stage: safeStage, reasonCode: 'unclassified' };
 }
 

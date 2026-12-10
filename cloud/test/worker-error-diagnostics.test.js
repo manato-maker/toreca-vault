@@ -19,6 +19,10 @@ test('intake diagnostics categorizes known Sheet/Firestore errors without any ra
     [new Error('Google Sheets returned an invalid row sequence'), 'sheets-response'],
     [new Error('Google Sheets intake cursor changed during processing'), 'intake-cursor'],
     [new Error('command queue returned an invalid intake receipt page'), 'intake-correlated-queue'],
+    [new Error('14 UNAVAILABLE: backend detail'), 'google-api-unavailable'],
+    [Object.assign(new Error('private backend detail'), { code: 14 }), 'google-api-unavailable'],
+    [Object.assign(new Error('private backend detail'), { code: 13 }), 'unclassified'],
+    [new Error('user note mentioned 14 UNAVAILABLE: example'), 'unclassified'],
     [new Error('unknown backend message containing private things'), 'unclassified']
   ];
   for (const [error, expected] of cases) {
@@ -54,7 +58,7 @@ test('wrapped reconciliation error preserves safe stage, not raw cause in diagno
 
 test('server catches actual worker exception with safe diagnostic, not original stack', () => {
   const server = readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
-  assert.match(server, /logIntakeFailure\(console\.error, error\?\.intakeStage, error\)/);
+  assert.match(server, /logIntakeFailure\(intakeDiagnosticLogger, error\?\.intakeStage \|\| 'intake', error\)/);
   assert.match(server, /intakeStage: 'intake'/);
   assert.match(server, /intakeStage: 'reconciliation'/);
   assert.match(server, /Google Sheets intake failed/);

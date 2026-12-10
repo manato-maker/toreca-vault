@@ -41,3 +41,7 @@ Explicit labelled announcement and pickup dates pass through Gmail draft creatio
 ## 2026-12-09 — Classify intake progress and page errors
 
 Four exceptions from the intake and receipt workers now map to existing diagnostic codes. These cover unexpected row pages, invalid row order, a concurrently advanced cursor, and an invalid receipt page. The diagnostic suite passed locally, including privacy and unknown-error checks. This development change has not been deployed and cannot reclassify historical logs.
+
+## 2026-12-10 — Classify upstream intake unavailability
+
+The scheduled intake handler now records a fixed `google-api-unavailable` reason for Google gRPC status 14, including wrapped errors, and uses the same safe logger as the read-only intake health check. The HTTP 503 response stays generic and no raw upstream details are logged. The HTTP regression test and the root and cloud test suites passed locally; the emulator-only cases were not included in those local runs. No deployment, settings change, or live intake replay was performed. The change helps distinguish future staging failures but does not identify the cause of a historical 503.

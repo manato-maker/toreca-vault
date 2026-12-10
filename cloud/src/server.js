@@ -171,7 +171,7 @@ export function createServer({
       } catch (error) {
         // Log only fixed diagnostic categories. Never log an exception
         // message, stack, access token, spreadsheet ID or receipt contents.
-        logIntakeFailure(console.error, error?.intakeStage, error);
+        logIntakeFailure(intakeDiagnosticLogger, error?.intakeStage || 'intake', error);
         return send(response, 503, { ok: false, error: 'Google Sheets intake failed' });
       }
     }
