@@ -25,3 +25,13 @@ Official references: [Cloud Run pricing](https://cloud.google.com/run/pricing), 
 ## Offline snapshot gate
 
 Run `node cloud/scripts/check-private-sheets-snapshot.js backup.json < independently-verified-reference.json` on a local backup artifact. The reference is a private JSON object containing the independently observed canonical `revision` (number) and `payloadHash` (lowercase SHA-256 in the backup artifact's canonical format). Do not derive this reference from the candidate backup or commit either file. If that independent evidence is unavailable, do not infer freshness from the date, file name, or counts. A match checks the snapshot against the scratch host's bounded cell encoder and quote support; it does not import, certify hosted behavior, or reconcile queue and receipt IDs.
+
+## Offline receipt reconciliation
+
+Run `node cloud/scripts/check-private-sheets-receipts.js < private-evidence.json` with one local JSON envelope. It reads only stdin and emits only counts; it creates no receipt or replay plan. For offline tests use synthetic input. Before using real evidence, independently capture a consistent cut of the authoritative state, queue and exact source rows, with no writers advancing the cut. Do not manufacture evidence or derive the independent reference from the backup.
+
+- `backup` is the complete backup artifact object. `reference` is the independent current `{revision, payloadHash}`.
+- `evidence` repeats that same `revision` and `payloadHash`, and contains the independently verified `spreadsheetIdHash` and bounded lists `intake`, `requests` and `events` (up to 1,000 each).
+- `intake` contains exact `{rowNumber, values}` A:G ranges from the same source sheet. Each found request keeps its original queue fields: `requestId`, `status`, `resultCode`, `updatedAtMs`, `payloadHash`, `businessEventKeyHash`, and `intakeReceipt` (original sheet hash and row). An independently confirmed absent request is `{requestId, status:"missing"}`.
+- Each found event lookup uses `{eventKeyHash, status:"present", requestId}`; each independently confirmed absent event uses `{eventKeyHash, status:"missing"}`. Omitted lookup evidence means unchecked, never absent.
+- `knownApplied` means the checked source/payload, queue and exact canonical mutation corroborate one another. `unappliedAtSnapshot` is relative to the inspected cut and exact identities; it does not resolve semantic duplicates under undiscovered IDs, validate stock dependencies, or authorize future replay. `unknown` and `conflict` require resolution before proceeding. A zero exit code does not approve cutover.
