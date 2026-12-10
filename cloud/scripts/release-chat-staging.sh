@@ -10,8 +10,8 @@ REGION="asia-northeast1"
 SERVICE="toreca-vault-staging"
 BRANCH="build/cloudrun-firestore-foundation-20261103"
 
-if [[ "$MODE" != "check" && "$MODE" != "stage" && "$MODE" != "promote" ]]; then
-  echo "Usage: bash cloud/scripts/release-chat-staging.sh check|stage|promote" >&2
+if [[ "$MODE" != "check" && "$MODE" != "stage" && "$MODE" != "probe" && "$MODE" != "promote" ]]; then
+  echo "Usage: bash cloud/scripts/release-chat-staging.sh check|stage|probe|promote" >&2
   exit 2
 fi
 for prog in gcloud python3; do
@@ -21,6 +21,24 @@ if [[ ! -f cloud/Dockerfile || ! -f cloud/src/server.js || ! -f v2/core.js ]]; t
   echo "BLOCKED: repository root required." >&2
   exit 2
 fi
+if [[ "$MODE" != "check" ]]; then
+  command -v git >/dev/null || { echo "BLOCKED: git required." >&2; exit 2; }
+  [[ "$(git branch --show-current)" == "$BRANCH" ]] || { echo "BLOCKED: wrong development branch." >&2; exit 2; }
+  [[ -z "$(git status --porcelain)" ]] || { echo "BLOCKED: local changes must be reviewed before release." >&2; exit 2; }
+  LOCAL_HEAD="$(git rev-parse HEAD)"
+  verify_remote_head() {
+    local remote_head
+    remote_head="$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)"
+    [[ "$LOCAL_HEAD" =~ ^[0-9a-f]{40}$ && "$LOCAL_HEAD" == "$remote_head" ]] || {
+      echo "BLOCKED: checkout is stale or remote cannot be verified." >&2
+      exit 2
+    }
+  }
+  verify_remote_head
+  REVISION_SUFFIX="git-${LOCAL_HEAD:0:12}"
+  EXPECTED_REVISION="$SERVICE-$REVISION_SUFFIX"
+fi
+
 ACTUAL="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
 [[ "$ACTUAL" == "$NUMBER" ]] || { echo "BLOCKED: project number mismatch." >&2; exit 2; }
 WORKDIR="$(mktemp -d)"
@@ -32,6 +50,9 @@ gcloud run services describe "$SERVICE" --project="$PROJECT" --region="$REGION" 
 TV2_RELEASE_MODE="$MODE" python3 - "$WORKDIR/service.json" <<'PY'
 import json, sys, hashlib, os
 data = json.load(open(sys.argv[1], encoding="utf-8"))
+annotations = (data.get("metadata") or {}).get("annotations") or {}
+if str(annotations.get("run.googleapis.com/invoker-iam-disabled", "")).lower() == "true" or data.get("invokerIamDisabled") is True:
+    raise SystemExit("BLOCKED: staging API invoker authentication is disabled")
 container = data.get("spec", {}).get("template", {}).get("spec", {}).get("containers", [])
 if not container:
     container = data.get("template", {}).get("containers", [])
@@ -78,24 +99,23 @@ if [[ "$MODE" == "check" ]]; then
 fi
 
 if [[ "$MODE" == "stage" ]]; then
-  for prog in node npm git; do
+  for prog in node npm tar; do
     command -v "$prog" >/dev/null || { echo "BLOCKED: $prog required." >&2; exit 2; }
   done
-  [[ "$(git branch --show-current)" == "$BRANCH" ]] || { echo "BLOCKED: wrong branch." >&2; exit 2; }
-  [[ -z "$(git status --porcelain)" ]] || { echo "BLOCKED: uncommitted changes." >&2; exit 2; }
   npm ci --prefix cloud --no-audit --no-fund
   npm run check --prefix cloud
   npm test --prefix cloud
-  mkdir -p "$WORKDIR/build/cloud" "$WORKDIR/build/v2"
-  cp cloud/Dockerfile "$WORKDIR/build/Dockerfile"
-  cp cloud/package.json cloud/package-lock.json "$WORKDIR/build/cloud/"
-  cp -a cloud/src "$WORKDIR/build/cloud/src"
-  cp v2/core.js "$WORKDIR/build/v2/core.js"
+  # Use only committed runtime artifacts, not files from the working directory.
+  mkdir -p "$WORKDIR/build"
+  git archive "$LOCAL_HEAD" cloud/Dockerfile cloud/package.json cloud/package-lock.json cloud/src v2/core.js \
+    | tar -xf - -C "$WORKDIR/build"
+  mv "$WORKDIR/build/cloud/Dockerfile" "$WORKDIR/build/Dockerfile"
+  verify_remote_head
   # Deliberately no --set-env-vars or --set-secrets: they could erase existing configuration.
   # --no-traffic leaves existing serving revision active; tag is for canary verification.
   gcloud run deploy "$SERVICE" --source="$WORKDIR/build" \
     --project="$PROJECT" --region="$REGION" \
-    --no-traffic --tag=chat-candidate \
+    --no-traffic --tag=chat-candidate --revision-suffix="$REVISION_SUFFIX" \
     --no-allow-unauthenticated \
     --min-instances=0 --max-instances=1 --cpu-throttling \
     --quiet
@@ -103,43 +123,35 @@ if [[ "$MODE" == "stage" ]]; then
   exit 0
 fi
 
-# Promotion requires a separate explicit, human-reviewed release decision.
-[[ "$(printenv TV2_STAGING_RELEASE_REVIEWED || true)" == "YES" ]] || {
+# Probe never promotes; moving traffic still requires a separate reviewed decision.
+if [[ "$MODE" == "promote" && "$(printenv TV2_STAGING_RELEASE_REVIEWED || true)" != "YES" ]]; then
   echo "BLOCKED: verified canary not approved. TV2_STAGING_RELEASE_REVIEWED=YES required." >&2
   exit 2
-}
-for prog in git; do
-  command -v "$prog" >/dev/null || { echo "BLOCKED: git required." >&2; exit 2; }
-done
-[[ "$(git branch --show-current)" == "$BRANCH" ]] || {
-  echo "BLOCKED: wrong development branch." >&2
-  exit 2
-}
-[[ -z "$(git status --porcelain)" ]] || {
-  echo "BLOCKED: local changes must be reviewed before release." >&2
-  exit 2
-}
-LOCAL_HEAD="$(git rev-parse HEAD)"
-REMOTE_HEAD="$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)"
-[[ -n "$REMOTE_HEAD" && "$LOCAL_HEAD" == "$REMOTE_HEAD" ]] || {
-  echo "BLOCKED: checkout is stale or remote cannot be verified." >&2
-  exit 2
-}
-# Resolve the exact zero-traffic candidate before checking it.
-gcloud run services describe "$SERVICE" --project="$PROJECT" \
-  --region="$REGION" --format=json > "$WORKDIR/candidate.json"
-read -r REVISION CANDIDATE_URL < <(python3 - "$WORKDIR/candidate.json" <<'PY'
-import json, sys
+fi
+
+resolve_candidate() {
+  gcloud run services describe "$SERVICE" --project="$PROJECT" \
+    --region="$REGION" --format=json > "$WORKDIR/candidate.json"
+  python3 - "$WORKDIR/candidate.json" "$EXPECTED_REVISION" <<'PYTHON'
+import json, re, sys
+from urllib.parse import urlsplit
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 traffic = data.get("status", {}).get("traffic", [])
-candidate = next((x for x in traffic if x.get("tag") == "chat-candidate"), {})
-revision = candidate.get("revisionName", "")
-url = candidate.get("url", "")
-if not revision.startswith("toreca-vault-staging-") or not url.startswith("https://"):
-    raise SystemExit("BLOCKED: tagged canary revision or private URL not found")
-print(revision, url)
-PY
-)
+tagged = [item for item in traffic if item.get("tag") == "chat-candidate"]
+if len(tagged) != 1 or tagged[0].get("revisionName") != sys.argv[2]:
+    raise SystemExit("BLOCKED: tagged candidate does not match the reviewed Git commit")
+revision = tagged[0]["revisionName"]
+if any(item.get("revisionName") == revision and item.get("percent", 0) != 0 for item in traffic):
+    raise SystemExit("BLOCKED: candidate is already serving traffic")
+url = tagged[0].get("url", "")
+parsed = urlsplit(url)
+if (parsed.scheme != "https" or not re.fullmatch(r"chat-candidate---toreca-vault-staging-[a-z0-9.-]+\.run\.app", parsed.netloc)
+        or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+    raise SystemExit("BLOCKED: private candidate URL not found")
+print(url.rstrip("/"))
+PYTHON
+}
+CANDIDATE_URL="$(resolve_candidate)"
 # The user identity may not have direct Sheets/Firestore read access. Verify
 # the candidate using the same Cloud Run runtime identity that will process
 # Intake; this GET is private and strictly read-only. Do not impersonate an SA.
@@ -164,6 +176,12 @@ print("PASS: candidate runtime identity read Intake, cursor, queue and canonical
 print("Read-only preview rows: " + str(len(previews)))
 print("No row status, queue, cursor, or canonical data was changed by this check.")
 PY
+if [[ "$MODE" == "probe" ]]; then
+  echo "READ ONLY: candidate verified; no traffic change was requested."
+  exit 0
+fi
+verify_remote_head
+[[ "$(resolve_candidate)" == "$CANDIDATE_URL" ]] || { echo "BLOCKED: candidate changed during verification." >&2; exit 2; }
 gcloud run services update-traffic "$SERVICE" --project="$PROJECT" \
-  --region="$REGION" --to-revisions="$REVISION=100" --quiet
+  --region="$REGION" --to-revisions="$EXPECTED_REVISION=100" --quiet
 echo "STAGING CANARY PROMOTED; still requires live Chat->Sheet->Firestore->UI readback verification."

@@ -49,3 +49,7 @@ The scheduled intake handler now records a fixed `google-api-unavailable` reason
 ## 2026-12-10 — Verify receipt recovery through the dashboard
 
 The emulator integration test uses the real Firestore queue, cursor, and canonical store with a synthetic sheet row. It interrupts the receipt write after enqueue, verifies that the next intake reuses the queued command, then checks the finalized receipt and a fresh HTTP dashboard read. The purchase appears in one inventory row and one history row after a repeated worker attempt. All 14 Firestore emulator tests passed locally. No live data was replayed or deployed. The staging status was checked separately through the existing read-only operator; request metadata confirmed HTTP 503 but did not identify its cause.
+
+## 2026-12-10 — Pin the zero-traffic candidate to the reviewed source
+
+The staging release guard now refuses stale source, builds only the tracked runtime files, and names the zero-traffic revision from the verified Git commit. The separate read-only probe checks that the tag still points to that private revision before using an identity token. Explicit promotion approval and the write readiness checks remain in place. Android uses the same guarded probe, so a failed probe is not reported as success. Offline CLI fixture tests cover stale source, wrong revision or URL, serving candidates, disabled invoker authentication, and approval. No live deploy, traffic change, IAM change, or data replay was performed.
