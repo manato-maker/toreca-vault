@@ -21,3 +21,7 @@ Official references: [Cloud Run pricing](https://cloud.google.com/run/pricing), 
 ## Local scratch package
 
 `cloud/apps-script-scratch/` builds an owner-only standalone Apps Script package. See its README for the offline build and the isolated synthetic acceptance procedure. The generated package is not deployed or bound to the owner's existing intake. It refuses live-style request IDs and does not yet support migrated quote records; verified current history and an actual owner-only browser check are still release gates.
+
+## Offline snapshot gate
+
+Run `node cloud/scripts/check-private-sheets-snapshot.js backup.json < independently-verified-reference.json` on a local backup artifact. The reference is a private JSON object containing the independently observed canonical `revision` (number) and `payloadHash` (lowercase SHA-256 in the backup artifact's canonical format). Do not derive this reference from the candidate backup or commit either file. If that independent evidence is unavailable, do not infer freshness from the date, file name, or counts. A match checks the snapshot against the scratch host's bounded cell encoder and quote support; it does not import, certify hosted behavior, or reconcile queue and receipt IDs.

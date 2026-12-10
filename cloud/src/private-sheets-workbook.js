@@ -36,6 +36,12 @@ function restore(values, sha256) {
   return state;
 }
 
+// Offline migration preflight uses the same serialization bounds as the
+// workbook writer, but does not expose the encoded cells or permit import.
+export function privateSheetsSnapshotCellCount(state, sha256) {
+  return snapshotCells(state, sha256)[1];
+}
+
 // Seeds are intentionally not deployed by this module. Caller may use this
 // with mock Sheets, or lay out an isolated sheet for synthetic tests.
 export function privateSheetsScratchSeed(state, sha256) {
