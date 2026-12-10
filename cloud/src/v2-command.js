@@ -3,7 +3,9 @@ import { packOpeningSourceIds } from './pack-opening-sources.js';
 
 const CATEGORIES = new Set(['BOX', 'パック', 'カード']);
 const LOTTERY_STATUSES = new Set(['応募前', '応募済', '当選', '落選', '購入済']);
-const clone = (value) => structuredClone(value);
+// V2 command snapshots are JSON documents; Apps Script has no structuredClone.
+const clone = (value) => typeof structuredClone === 'function'
+  ? structuredClone(value) : JSON.parse(JSON.stringify(value));
 const qty = (value) => Number(value?.quantity) || 0;
 const norm = (value) => String(value || '').normalize('NFKC').toLocaleLowerCase('ja').replace(/[\s\u3000]/g, '');
 const isoDate = (value) => {
@@ -512,7 +514,7 @@ function applyLottery(state, command, requestId, mutationId, now) {
     id, title, store, status, deadline: String(command.deadline || ''),
     resultDate: String(command.resultDate || ''), receiveDeadline: String(command.receiveDeadline || ''),
     receiptStatus: status === '当選' ? '未受取' : status === '購入済' ? '受取済み' : '対象外',
-    receivedDate: '', shrinkStatus: '未選択', memo: String(command.memo || ''), owner: String(command.owner || ''),
+    receivedDate: '', memo: String(command.memo || ''), owner: String(command.owner || ''),
     applicationDate, source: 'chat', requestId, evidenceType: command.evidenceType === 'screenshot' ? 'screenshot' : 'chat-report',
     product: String(command.product || title), productId: String(command.productId || ''),
     category: String(command.category || ''), quantity,

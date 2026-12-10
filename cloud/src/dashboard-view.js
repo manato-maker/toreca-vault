@@ -1,8 +1,7 @@
 import { buybackForLot, buybackOffersForLot, buybackSourceUrl, buybackTimestamp } from './buyback-quotes.js';
-import { ownerSingleReportedOffersForLot } from './owner-single-buyback-reported.js';
+import { ownerSingleReportedOffersForLot } from './owner-single-buyback-view.js';
 
-const yen = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY', maximumFractionDigits: 0 });
-const jstDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' });
+const yen = typeof Intl === 'object' ? new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY', maximumFractionDigits: 0 }) : null;
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -16,7 +15,11 @@ function num(value) {
 function known(value) {
   return value !== '' && value !== null && value !== undefined && Number.isFinite(Number(value));
 }
-function money(value) { return yen.format(num(value)); }
+function money(value) {
+  if (yen) return yen.format(num(value));
+  const n = num(value);
+  return (n < 0 ? '-' : '') + '￥' + String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
 function date(value) {
   const s = String(value || '').slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
@@ -60,11 +63,15 @@ function eventsFor(lotteries) {
   }
   return events.sort((a,b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
 }
-function calendarLink(month, selected = '', anchor = 'calendar') {
-  return '/app?view=calendar&amp;month=' + esc(month) +
+const SCRIPT_APP_URL = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{12,200}\/(?:exec|dev)$/;
+export function isScratchWebAppUrl(url) {
+  return typeof url === 'string' && SCRIPT_APP_URL.test(url);
+}
+function calendarLink(base, month, selected = '', anchor = 'calendar') {
+  return base + '?view=calendar&amp;month=' + esc(month) +
     (selected ? '&amp;date=' + esc(selected) : '') + '#' + anchor;
 }
-function calendar(month, events, today, selected) {
+function calendar(month, events, today, selected, app, external) {
   const parts = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
   const current = parts ? month : today.slice(0, 7);
   const [year, m] = current.split('-').map(Number);
@@ -81,13 +88,13 @@ function calendar(month, events, today, selected) {
     const count = byDate.get(d) || 0;
     const label = d.replace(/-/g, '/') + (count ? ' 予定' + count + '件' : ' 予定なし');
     grid.push('<a class="day' + (today === d ? ' is-today' : '') + (selected === d ? ' is-selected' : '') +
-      '" href="' + calendarLink(current, d, 'event-list') + '" aria-label="' + esc(label) + '"' +
+      '" href="' + calendarLink(app, current, d, 'event-list') + '"' + external + ' aria-label="' + esc(label) + '"' +
       (selected === d ? ' aria-current="date"' : '') + '><span>' + day + '</span>' +
       (count ? '<small>' + (count > 9 ? '9+' : count) + '件</small>' : '') + '</a>');
   }
   const prev = new Date(Date.UTC(year, m - 2, 1)).toISOString().slice(0, 7);
   const next = new Date(Date.UTC(year, m, 1)).toISOString().slice(0, 7);
-  return '<div class="calendar-head"><a aria-label="前月" href="' + calendarLink(prev) + '">‹</a><strong>' + esc(year) + '年' + esc(m) + '月</strong><a aria-label="翌月" href="' + calendarLink(next) + '">›</a></div>' +
+  return '<div class="calendar-head"><a aria-label="前月" href="' + calendarLink(app, prev) + '"' + external + '>‹</a><strong>' + esc(year) + '年' + esc(m) + '月</strong><a aria-label="翌月" href="' + calendarLink(app, next) + '"' + external + '>›</a></div>' +
     '<div class="calendar-grid">' + ['日','月','火','水','木','金','土'].map((s,i) => '<span class="weekday w'+i+'">' + s + '</span>').join('') +
     grid.join('') + '</div>';
 }
@@ -127,7 +134,11 @@ function inventoryCard(lot, picked, offers = [], singleOffers = []) {
     (known(lot.unitCost) ? ' · 原価 ' + esc(money(lot.unitCost)) : ' · 原価未設定') + '</small></div></div>';
 }
 
-export function renderDashboard(snapshot, revision, monthOverride = '', now = new Date(), historyType = 'all', handoverDocId = '', { calendarOnly = false, selectedDate = '' } = {}) {
+export function renderDashboard(snapshot, revision, monthOverride = '', now = new Date(), historyType = 'all', handoverDocId = '', { calendarOnly = false, selectedDate = '', webAppUrl = '' } = {}) {
+  if (webAppUrl && !isScratchWebAppUrl(webAppUrl)) throw new Error('invalid scratch web app URL');
+  const app = webAppUrl ? esc(webAppUrl) : '/app';
+  const external = webAppUrl ? ' target="_top"' : '';
+  const previewLabel = webAppUrl ? '非公開試作 · 模擬データのみ' : 'Toreca Vault staging';
   if (!snapshot || Number(snapshot.schemaVersion) !== 2) throw new Error('invalid snapshot');
   const lots = Array.isArray(snapshot.inventoryLots) ? snapshot.inventoryLots.filter(l => num(l?.quantity) > 0) : [];
   const transactions = Array.isArray(snapshot.transactions) ? snapshot.transactions : [];
@@ -179,7 +190,7 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
   const realized = knownSales.reduce((sum, t) => sum + num(t.price) * num(t.quantity) - num(t.fee) - num(t.acquisitionCost), 0);
   const stockQty = lots.reduce((n, lot) => n + num(lot.quantity), 0);
   const partiallyPriced = pricedCount < stockQty;
-  const today = jstDate.format(now);
+  const today = new Date(now.getTime() + 9 * 3600000).toISOString().slice(0,10);
   const requestedDate = calendarDate(selectedDate);
   const month = MONTH.test(monthOverride) ? monthOverride : requestedDate.slice(0,7) || today.slice(0,7);
   const selected = requestedDate.startsWith(month + '-') ? requestedDate : '';
@@ -201,7 +212,7 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
   const historyFilters = '<nav class="history-filters" aria-label="取引履歴の絞り込み">' +
     [['all','すべて'], ['purchase','購入'], ['sale','売却'], ['opening','開封'], ['inventory-count','棚卸']]
       .map(([type,label]) => '<a class="history-filter' + (selectedType === type ? ' selected' : '') +
-        '" href="/app?month=' + month + '&type=' + type + '#history"' +
+        '" href="' + app + '?month=' + month + (webAppUrl ? '&amp;type=' : '&type=') + type + '#history"' + external +
         (selectedType === type ? ' aria-current="page"' : '') + '>' +
         label + ' ' + counts[type] + '</a>').join('') + '</nav>';
   const historyCountLabel = selectedType === 'all'
@@ -243,9 +254,9 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
   const eventGroup = (label, group) => group.length
     ? '<h4 class="event-group">' + esc(label) + '</h4>' + group.map(renderEvent).join('') : '';
   const calendarPanel = '<section class="panel" id="calendar"><div class="panel-top"><h2>予定カレンダー</h2>' +
-    '<span class="minor">発表日・購入期限</span></div>' + calendar(month,monthEvents,today,selected) +
+    '<span class="minor">発表日・購入期限</span></div>' + calendar(month,monthEvents,today,selected,app,external) +
     '<div id="event-list" class="event-list"><h2>' + esc(selected ? selected.replace(/-/g,'/') : month) + ' の予定</h2>' +
-    (selected ? '<a class="minor calendar-all" href="' + calendarLink(month,'','event-list') + '">月全体の予定を見る</a>' : '') +
+    (selected ? '<a class="minor calendar-all" href="' + calendarLink(app,month,'','event-list') + '"' + external + '>月全体の予定を見る</a>' : '') +
     '<h3>抽選結果の発表日</h3>' +
     (resultEvents.length ? eventGroup('これから発表', upcoming) + eventGroup('結果確認・過去の発表', laterCheck)
       : '<p class="empty">発表日が登録された抽選はありません。</p>') +
@@ -317,14 +328,14 @@ ${metric('確定売却益',money(realized),knownSales.length + '/' + sales.lengt
 ${metric('保有点数',stockQty + '点','BOX ' + categoryTotals.BOX + ' / パック ' + categoryTotals['パック'] + ' / カード ' + categoryTotals['カード'])}
 ${metric('相場未取得',noPrice + '点','古い買取提示額も未取得に含む')}
 </div>
-<div class="warning">この画面は新アプリのステージング環境です。本番V2とは独立しており、表示値はステージングの保存データに基づきます。在庫の参考評価には、出典確認済み価格と未確認の参考価格が含まれます。いずれも売却保証額ではありません。定価・購入原価は買取価格に代用していません。価格のない商品がある場合は総資産額ではありません。</div>
+<div class="warning">${webAppUrl ? 'この試作には模擬データだけを表示しています。' : 'この画面は新アプリのステージング環境です。本番V2とは独立しており、表示値はステージングの保存データに基づきます。在庫の参考評価には、出典確認済み価格と未確認の参考価格が含まれます。いずれも売却保証額ではありません。定価・購入原価は買取価格に代用していません。価格のない商品がある場合は総資産額ではありません。'}</div>
 <section class="panel" id="inventory"><div class="panel-top"><h2>在庫一覧</h2><span class="minor">${lots.length}ロット</span></div>
 ${rows.length ? stockFilters + stockCategoryRows : '<p class="empty">在庫がありません。</p>'}
 </section>
 ${calendarPanel}
 <section class="panel" id="history"><div class="panel-top"><h2>取引履歴</h2><span class="minor">${historyCountLabel}</span></div>${historyFilters}${transactionRows}</section>
 ${handoverSection}`}
-<footer>読み取り専用 · Toreca Vault staging · データの登録・修正はできません</footer>
+<footer>読み取り専用 · ${previewLabel} · データの登録・修正はできません</footer>
 </main>
-<nav class="bottom" aria-label="ページ内メニュー"><a href="${calendarOnly ? '/app' : ''}#top"><span>⌂</span>資産</a><a href="${calendarOnly ? '/app' : ''}#inventory"><span>▤</span>在庫</a><a href="${calendarLink(month)}"><span>▦</span>予定</a><a href="${calendarOnly ? '/app' : ''}#history"><span>↗</span>履歴</a>${handoverSection && !calendarOnly ? '<a href="#handover"><span>☷</span>引継ぎ</a>' : ''}</nav></body></html>`;
+<nav class="bottom" aria-label="ページ内メニュー"><a href="${calendarOnly || webAppUrl ? app : ''}#top"${external}><span>⌂</span>資産</a><a href="${calendarOnly || webAppUrl ? app : ''}#inventory"${external}><span>▤</span>在庫</a><a href="${calendarLink(app,month)}"${external}><span>▦</span>予定</a><a href="${calendarOnly || webAppUrl ? app : ''}#history"${external}><span>↗</span>履歴</a>${handoverSection && !calendarOnly ? '<a href="#handover"><span>☷</span>引継ぎ</a>' : ''}</nav></body></html>`;
 }

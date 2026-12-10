@@ -6,18 +6,14 @@
 import { createHash } from 'node:crypto';
 import { validateState } from '../../v2/core.js';
 
-const SOURCE='owner-chat-researched-single-buyback-v1';
+import { SOURCE, dateToEpoch } from './owner-single-buyback-view.js';
+export { ownerSingleReportedOffersForLot } from './owner-single-buyback-view.js';
 const SHOP_LABELS={f:'フルコンプ（チャット調査報告）',k:'カードラッシュ参照・二次掲載（チャット調査報告）',n:'ナタデココ（チャット調査報告）',h:'晴れる屋2（チャット調査報告）',u:'ふるいち（チャット調査報告）'};
 const FINISH={m:'マスターボールミラー',o:'モンスターボールミラー',l:'ミラー',r:'通常・加工未指定'};
 const clone=structuredClone;
 const equality=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function blocked(reason){throw new Error('BLOCKED: '+reason);}
 const norm=x=>String(x||'').normalize('NFKC').toUpperCase().replace(/[\s\u3000]+/g,' ').trim();
-function dateToEpoch(date) {
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return NaN;
-  const millis=Date.parse(date+'T00:00:00+09:00');
-  return Number.isFinite(millis)&&new Date(millis+9*3600000).toISOString().slice(0,10)===date?millis:NaN;
-}
 function exactIdentity(text) {
   const v=norm(text);
   const m=/\b([A-Z0-9]{1,14})\s+(\d{1,4}\/(?:\d{1,4}|[A-Z0-9]{1,8}-P))\b/.exec(v);
@@ -120,20 +116,4 @@ export function previewOwnerSinglePrices(snapshot,privateInput){
   }
   return {state:next,alreadyApplied:false,changed:added,pricedCards,
     unpricedCards:parsed.expectedCards-pricedCards,reportedTotalYen,mutationId:parsed.mutationId};
-}
-export function ownerSingleReportedOffersForLot(quotes,lot,now=new Date()){
-  if(lot?.category!=='カード'||!Array.isArray(quotes)||
-    !(now instanceof Date)||Number.isNaN(now.getTime()))return [];
-  const matching=quotes.filter(q=>{
-    if(q.quoteBasis!==SOURCE||q.status!=='review'||q.evidenceVerified!==false||
-      q.postUrl!==''||q.lotId!==lot.id||q.category!=='カード'||
-      String(q.condition||'')!==String(lot.condition||'')||
-      String(q.productKey||'')!==String(lot.productKey||lot.product||'')||
-      !Number.isSafeInteger(q.price)||q.price<=0)return false;
-    const posted=dateToEpoch(String(q.reportedDate||''));
-    return Number.isFinite(posted)&&now.getTime()>=posted&&now.getTime()-posted<=7*86400000;
-  });
-  if(!matching.length)return [];
-  matching.sort((a,b)=>String(b.reportedDate).localeCompare(String(a.reportedDate)));
-  return matching.filter(q=>q.reportedDate===matching[0].reportedDate);
 }

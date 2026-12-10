@@ -17,7 +17,7 @@ function stable(value) {
   return JSON.stringify(value);
 }
 
-export function createPrivateSheetsReportProcessor({ parseRow, sha256, workbook, lock, now = Date.now }) {
+export function createPrivateSheetsReportProcessor({ parseRow, sha256, workbook, lock, allowRow = () => true, now = Date.now }) {
   // Any future host must bind these to a dedicated workbook with a single
   // script writer. A script lock cannot protect against a separate writer.
   if (workbook?.purpose !== 'synthetic-private-prototype') throw new Error('isolated synthetic workbook required');
@@ -26,7 +26,7 @@ export function createPrivateSheetsReportProcessor({ parseRow, sha256, workbook,
     if (!lock.tryLock(500)) return 'busy';
     try {
       const row = workbook.readIntake(rowNumber);
-      if (row?.rowNumber !== rowNumber || row.values?.[3] !== 'new') return 'skipped';
+      if (row?.rowNumber !== rowNumber || row.values?.[3] !== 'new' || !allowRow(row)) return 'skipped';
       const clock = now();
       if (!Number.isSafeInteger(clock) || clock < 0) throw new Error('invalid clock');
       const base = workbook.readSnapshot();

@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createContext, runInContext } from 'node:vm';
+import { resolve } from 'node:path';
+import { emptyV2 } from '../../v2/core.js';
+import { privateSheetsScratchSeed } from '../src/private-sheets-workbook.js';
+import { parseGoogleSheetsIntakeRow } from '../src/google-sheets-intake.js';
+
+const artifact = process.argv[2];
+if (!artifact) throw new Error('pass the locally built artifact directory');
+const getArtifact = file => readFileSync(resolve(artifact,file),'utf8');
+const manifest = JSON.parse(getArtifact('appsscript.json'));
+assert.deepEqual(manifest.webapp,{access:'MYSELF',executeAs:'USER_ACCESSING'});
+assert.equal(manifest.executionApi,undefined);
+const sha256 = x => createHash('sha256').update(x).digest('hex');
+const seed = privateSheetsScratchSeed(emptyV2(),sha256);
+const sheetId = 'synthetic-workbook-id-not-live';
+const properties = {
+  TV_SCRATCH_OWNER_EMAIL:'owner@example.invalid',
+  TV_SCRATCH_SPREADSHEET_ID:sheetId,
+  TV_SCRATCH_ROW:'2'
+};
+const owner = properties.TV_SCRATCH_OWNER_EMAIL;
+let active = '', effective = owner, locked = false, reads = 0, writes = 0;
+let expectedBusinessKey;
+const url = 'https://script.google.com/macros/s/syntheticDeploymentId123456789/exec';
+let serviceUrl = url;
+const scratch = { 1:seed[0], 2:seed[1] }, intake = {}, ledger = {};
+const books = {'TV Scratch':scratch,'TV Intake':intake,'TV Ledger':ledger};
+function span(range) {
+  const m = /^'([^']+)'!([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(range);
+  if (!m) throw new Error('unexpected range');
+  const col = str => [...str].reduce((n,c) => n*26+c.charCodeAt(0)-64,0)-1;
+  return { book:books[m[1]], start:col(m[2]), first:+m[3], end:col(m[4]||m[2]), last:+(m[5]||m[3]) };
+}
+const values = {
+  get(id,range) {
+    assert.equal(id,sheetId);
+    reads++;
+    const {book,start,first,last,end} = span(range);
+    const result = Array.from({length:last-first+1},(_,i) => (book[first+i]||[]).slice(start,end+1));
+    while (result.length && !result.at(-1).length) result.pop();
+    return {values:result};
+  },
+  batchUpdate(batch,id) {
+    assert.equal(id,sheetId);
+    assert.ok(locked);
+    assert.equal(batch.valueInputOption,'RAW');
+    assert.equal(batch.data.length,3);
+    for (const edit of batch.data) {
+      const loc = span(edit.range);
+      const existing = loc.book[loc.first] || [];
+      edit.values[0].forEach((value,index) => { existing[loc.start+index] = value; });
+      loc.book[loc.first] = existing;
+    }
+    writes++;
+  }
+};
+const ctx = createContext({
+  Intl:undefined,
+  PropertiesService:{getScriptProperties:() => ({getProperty:key => properties[key]})},
+  Session:{getActiveUser:() => ({getEmail:() => active}),getEffectiveUser:() => ({getEmail:() => effective})},
+  ScriptApp:{getService:() => ({getUrl:() => serviceUrl})},
+  Sheets:{Spreadsheets:{Values:values}},
+  Utilities:{
+    DigestAlgorithm:{SHA_256:'SHA-256'},Charset:{UTF_8:'UTF-8'},
+    computeDigest(alg,input,charset) {
+      assert.equal(alg,'SHA-256'); assert.equal(charset,'UTF-8');
+      return [...createHash('sha256').update(input).digest()].map(n => n>127?n-256:n);
+    }
+  },
+  LockService:{getScriptLock:() => ({
+    tryLock() { if (locked) return false; locked=true;return true; },
+    releaseLock() { assert.ok(locked); locked=false; }
+  })},
+  HtmlService:{createHtmlOutput: html => ({html,setTitle(){return this;},addMetaTag(){return this;}})}
+});
+ctx.Date = class FixedDate extends Date { constructor(...args) { super(...(args.length ? args : ['2026-12-11T00:00:00Z'])); }};
+runInContext(getArtifact('Code.gs'),ctx);
+assert.equal(typeof ctx.doPost,'undefined');
+assert.equal(reads,0);
+const view = parameter => ctx.doGet({parameter}).html;
+assert.match(view({}),/表示できません/);
+assert.equal(reads,0);
+active = owner;
+effective = 'different@example.invalid';
+assert.match(view({}),/表示できません/);
+assert.equal(reads,0);
+effective = owner;
+serviceUrl = 'https://example.invalid/';
+assert.match(view({}),/表示できません/);
+assert.equal(reads,0);
+serviceUrl = url;
+assert.equal(ctx.runTorecaScratchReport_(),'disabled');
+assert.equal(reads,0);
+properties.TV_SCRATCH_WRITE_ENABLED = 'synthetic-one-row';
+function insert(row, command) { intake[row]=[command.requestId,JSON.stringify(command),'','new']; }
+insert(2,{requestId:'ordinary-real-styled-id',type:'purchase',product:'Do not touch'});
+assert.equal(ctx.runTorecaScratchReport_(),'skipped');
+assert.equal(writes,0);
+insert(2,{
+  requestId:'normalchat:synthetic-purchase',type:'purchase',product:'模擬商品🃏',
+  store:'架空店',category:'BOX',condition:'あり',unitCost:100,quantity:2,date:'2026-12-11'
+});
+assert.equal(ctx.runTorecaScratchReport_(),'v2-applied');
+assert.equal(ctx.runTorecaScratchReport_(),'skipped');
+assert.equal(writes,1);
+const stock = view({});
+assert.match(stock,/模擬商品/);
+assert.match(stock,/非公開試作/);
+assert.match(stock,/￥200/);
+insert(3,{
+  requestId:'normalchat:synthetic-lottery',type:'lottery',title:'模擬抽選',store:'架空抽選店',
+  owner:'fixture',status:'応募済',applicationDate:'2026-12-11',resultDate:'2026-12-15'
+});
+expectedBusinessKey = parseGoogleSheetsIntakeRow({values:intake[3]}).businessEventKey;
+properties.TV_SCRATCH_ROW = '3';
+assert.equal(ctx.runTorecaScratchReport_(),'v2-applied');
+assert.equal(ledger[3][2],expectedBusinessKey);
+const day = view({view:'calendar',month:'2026-12',date:'2026-12-15'});
+assert.match(day,/模擬抽選.*架空抽選店/);
+assert.doesNotMatch(day,/<section[^>]+id="history"/);
+assert.ok(day.includes(url + '?view=calendar&amp;month=2026-12&amp;date=2026-12-15#event-list" target="_top"'));
+assert.equal(writes,2);
+console.log('Apps Script bundle smoke passed: owner guard, synthetic-only atomic write, dedup, stock and Android calendar route (mock Google APIs).');
