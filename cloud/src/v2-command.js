@@ -226,7 +226,10 @@ function applyInventoryCount(state, command, requestId, mutationId) {
 
 function applySale(state, command, requestId, mutationId) {
   const product = String(command.product || '').trim();
-  const category = String(command.category || '').trim();
+  // Older Chat sale receipts used PACK for the same existing stock category.
+  // Resolve only this legacy alias after the queue has kept the original input.
+  const reportedCategory = String(command.category || '').normalize('NFKC').trim();
+  const category = reportedCategory.toUpperCase() === 'PACK' ? 'パック' : reportedCategory;
   const condition = String(command.condition || '').trim();
   const store = String(command.store || command.soldTo || '').trim();
   const date = commandDate(command);

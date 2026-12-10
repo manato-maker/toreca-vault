@@ -31,6 +31,30 @@ test('sale consumes FIFO inventory, preserves cost basis, and calculates realize
   validateState(state);
 });
 
+test('a legacy PACK sale consumes only pack stock and is idempotent across the category alias', () => {
+  const purchase = {
+    type: 'purchase', product: 'Synthetic test product', quantity: 3,
+    unitCost: 100, date: '2026-10-01', store: 'Synthetic shop'
+  };
+  let state = run(emptyV2(), { ...purchase, category: 'パック', requestId: 'sample-pack-purchase' }).state;
+  state = run(state, { ...purchase, category: 'BOX', requestId: 'sample-box-purchase' }).state;
+  const input = {
+    type: 'sale', product: purchase.product, category: 'PACK', requestId: 'sample-pack-sale',
+    quantity: 2, unitPrice: 130, date: '2026-10-02', store: 'Synthetic buyer'
+  };
+  const first = run(state, input);
+  assert.equal(input.category, 'PACK');
+  assert.equal(first.state.transactions.at(-1).category, 'パック');
+  assert.equal(first.state.transactions.at(-1).acquisitionCost, 200);
+  assert.equal(first.state.inventoryLots.find(lot => lot.category === 'パック').quantity, 1);
+  assert.equal(first.state.inventoryLots.find(lot => lot.category === 'BOX').quantity, 3);
+  const repeat = run(first.state, { ...input, category: 'パック' });
+  assert.equal(repeat.duplicate, true);
+  assert.equal(repeat.state.revision, first.state.revision);
+  assert.throws(() => run(state, { ...input, category: 'UNKNOWN' }), /invalid sale fields/);
+  validateState(first.state);
+});
+
 test('sale failures and ambiguous conditions leave the input state unchanged', () => {
   let state = run(emptyV2(), { type: 'purchase', requestId: 'p-a', product: '商品', category: 'BOX', condition: 'あり', quantity: 1, unitCost: 100, date: '2026-10-01' }).state;
   state = run(state, { type: 'purchase', requestId: 'p-b', product: '商品', category: 'BOX', condition: 'なし', quantity: 1, unitCost: 90, date: '2026-10-02' }).state;

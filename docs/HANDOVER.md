@@ -129,3 +129,7 @@ Added a disabled-by-default, time-limited staging canary mode to the existing au
 ## 2026-12-10 — Fail before building if single-report staging authorization is unavailable
 
 Added a separate read-only preflight for the staged one-report workflow. It verifies the serving staging revision, private invocation policy, isolated data bindings and existing Scheduler target, then checks an already-authorized short-lived identity. It never prints a token, grants IAM, calls a worker, changes traffic, or provisions a build. If the existing authorization is missing or the configured audience does not match, stop before a potentially billable build. Synthetic positive and failure fixtures pass; live identities and any future build still require their own review.
+
+## 2026-12-10 — Preserve pack sale receipts with a legacy category
+
+Legacy Chat sale receipts using the PACK category now match only canonical pack stock. The original queue payload and request ID do not change; unsupported categories still fail closed. Synthetic tests verify pack-only inventory consumption, preserved BOX inventory, cost basis, and an idempotent retry using the canonical category. No existing intake row, stored state, runtime revision, or deployment was changed.
