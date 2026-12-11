@@ -196,3 +196,18 @@ test('missing real shop identity or post timing never values an inventory lot', 
   assert.equal(buybackForLot([{ ...mimi, postedAt: '2026-11-14' }], lot, NOW).status, 'missing');
   assert.equal(buybackForLot([{ ...mimi, postUrl: '' }], lot, NOW).status, 'missing');
 });
+
+test('quote links only accept the matched store host and normalize the AMTAF source', () => {
+  const original = {...mimi,sourceStore:'AMTAF',postUrl:'https://twitter.com/AMTAF_SHOP/status/1234567890123456789/?s=20'};
+  assert.equal(buybackSourceUrl(original),'https://x.com/amtaf_shop/status/1234567890123456789');
+  assert.equal(buybackForLot([original],lot,NOW).status,'current');
+  for (const postUrl of [
+    'https://x.com@untrusted.invalid/AMTAF_SHOP/status/123',
+    'https://x.com.untrusted.invalid/AMTAF_SHOP/status/123',
+    'https://x.com:444/AMTAF_SHOP/status/123',
+    'https://x.com/another_store/status/123',
+    'https://x.com/AMTAF_SHOP/status/123%0a'
+  ]) assert.equal(buybackSourceUrl({...original,postUrl}), '');
+  assert.equal(buybackSourceUrl({sourceStore:'トレトク',sourceUrl:'https://kaitori-toretoku.jp/'}),'https://kaitori-toretoku.jp/');
+  assert.equal(buybackSourceUrl({sourceStore:'カードラッシュ',sourceUrl:'https://untrusted.invalid/'}),'');
+});

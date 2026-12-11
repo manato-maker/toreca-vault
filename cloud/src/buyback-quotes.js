@@ -7,8 +7,8 @@ const SHOPS = [
   { key: 'mimi', test: /買取ミミ|mimi_kaitori/i, account: 'mimi_kaitori' },
   { key: 'allium', test: /カードショップアリウム|アリウム|cardshop_allium/i, account: 'cardshop_allium' },
   { key: 'kuro', test: /トレカショップKURO|カードショップKURO|kuro_tcg/i, account: 'kuro_tcg' },
-  { key: 'cardrush', test: /カードラッシュ/i },
-  { key: 'toretoku', test: /トレトク/i },
+  { key: 'cardrush', test: /カードラッシュ/i, domains: ['cardrush-pokemon.jp','www.cardrush-pokemon.jp'] },
+  { key: 'toretoku', test: /トレトク/i, domains: ['kaitori-toretoku.jp','www.kaitori-toretoku.jp'] },
   { key: 'amtaf', test: /AMTAF/i, account: 'AMTAF_SHOP' }
 ];
 const NON_BUYBACK = /希望小売価格|メーカー希望|公式定価|定価|参考小売|retail|msrp|販売価格/i;
@@ -96,17 +96,23 @@ function stamp(value) {
 
 function validSourceUrl(quote, shop) {
   const url = String(quote.postUrl || quote.sourceUrl || '');
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:' || !parsed.hostname) return '';
-    if (shop.account) {
-      if (!['x.com', 'twitter.com', 'www.x.com', 'www.twitter.com'].includes(parsed.hostname.toLowerCase())) return '';
-      const parts = parsed.pathname.split('/').filter(Boolean);
-      if (parts.length !== 3 || parts[0].toLowerCase() !== shop.account
-        || parts[1] !== 'status' || !/^\d+$/.test(parts[2])) return '';
-    }
-    return parsed.href;
-  } catch { return ''; }
+  // Apps Script has no WHATWG URL. Accept only ordinary canonical HTTPS
+  // source links on an explicit host. Never fetch the URL here.
+  if (url.length > 2048 || /[^\x21-\x7e]|[\\<>"`]|%(?![0-9a-fA-F]{2})/.test(url)) return '';
+  const match = /^https:\/\/([a-z0-9.-]+)(\/[^?#]*)?(\?[^#]*)?(#.*)?$/i.exec(url);
+  if (!match) return '';
+  const [, rawHost, rawPath, query = '', fragment = ''] = match;
+  const host = rawHost.toLowerCase(), path = rawPath || '/';
+  if (shop.account) {
+    if (!['x.com', 'twitter.com', 'www.x.com', 'www.twitter.com'].includes(host)) return '';
+    const post = /^\/([A-Za-z0-9_]+)\/status\/([0-9]+)\/?$/.exec(path);
+    if (!post || post[1].toLowerCase() !== shop.account.toLowerCase()) return '';
+    // Tracking parameters, legacy host, and a trailing slash don't create
+    // separate evidence for the same status. Only return the shop's post.
+    return 'https://x.com/' + shop.account.toLowerCase() + '/status/' + post[2];
+  }
+  if (!shop.domains?.includes(host) || /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(path)) return '';
+  return 'https://' + host + path + query + fragment;
 }
 
 function confirmed(quote, shop, nowMs) {

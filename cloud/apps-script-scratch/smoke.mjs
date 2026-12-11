@@ -58,7 +58,7 @@ const values = {
   }
 };
 const ctx = createContext({
-  Intl:undefined,
+  Intl:undefined, URL:undefined, URLSearchParams:undefined,
   PropertiesService:{getScriptProperties:() => ({getProperty:key => properties[key]})},
   Session:{getActiveUser:() => ({getEmail:() => active}),getEffectiveUser:() => ({getEmail:() => effective})},
   ScriptApp:{getService:() => ({getUrl:() => serviceUrl})},
@@ -125,4 +125,19 @@ assert.doesNotMatch(pickupDay,/模擬抽選/);
 assert.doesNotMatch(day,/<section[^>]+id="history"/);
 assert.ok(day.includes(url + '?view=calendar&amp;month=2026-12&amp;date=2026-12-15#event-list" target="_top"'));
 assert.equal(writes,2);
+// Render a stored quote without the unavailable WHATWG URL globals.
+// This only changes the in-memory fixture, not a hosted workbook.
+const stored = JSON.parse(scratch[2][3]);
+stored.marketQuotes.push({
+  productKey:'模擬商品🃏', category:'BOX', condition:'あり', unit:'box',
+  price:800, sourceStore:'AMTAF', status:'verified', postedAt:'2026-12-10T23:00:00Z',
+  postUrl:'https://x.com/AMTAF_SHOP/status/1234567890123456789'
+});
+const raw = JSON.stringify(stored);
+scratch[2] = [stored.revision,1,sha256(raw),raw];
+const priced = view({});
+assert.match(priced,/出典確認済みの買取価格/);
+assert.match(priced,/￥1,600/);
+assert.match(priced,/https:\/\/x\.com\/amtaf_shop\/status\/1234567890123456789/);
+
 console.log('Apps Script bundle smoke passed: owner guard, synthetic-only atomic write, dedup, stock and Android calendar route (mock Google APIs).');

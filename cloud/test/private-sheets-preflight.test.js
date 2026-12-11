@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { emptyV2 } from '../../v2/core.js';
-import { createBackupArtifact } from '../src/backup-artifact.js';
+import { createBackupArtifact, parsePrivateSheetsBackup } from '../src/backup-artifact.js';
 import { inspectPrivateSheetsSnapshot } from '../src/private-sheets-preflight.js';
 
 const referenceFor = ({ revision, payloadHash }) => ({ revision, payloadHash });
@@ -29,11 +29,35 @@ test('snapshot preflight requires independent revision and digest, not a count o
   assert.deepEqual(result.blockers,[]);
 });
 
-test('intact backups can still fail host quote support or serialized Sheet size', () => {
-  const large = fromFixture(42,{automation:{health:{synthetic:'🃏'.repeat(50_000)}}});
-  assert.deepEqual(check(large).blockers,['snapshot-sheet-capacity']);
-  const quote = fromFixture(42,{marketQuotes:[{id:'quote-fixture',product:'synthetic-product',price:100}]});
-  assert.deepEqual(check(quote).blockers,['host-quote-support']);
+test('legacy Android backup preserves records and still requires an independent reference', () => {
+  const source = fromFixture(42, {
+    marketQuotes:[{id:'quote-fixture',product:'synthetic-product',price:100}],
+    transactions:[{id:'transaction-fixture',product:'synthetic-product'}]
+  });
+  const legacy = {app:'toreca-vault',schemaVersion:2,exportedAt:source.createdAt,revision:'42',data:source.payload};
+  const encode = x => JSON.stringify(x);
+  assert.deepEqual(parsePrivateSheetsBackup(encode(legacy)).artifact.payload,source.payload);
+  assert.equal(inspectPrivateSheetsSnapshot(encode(legacy), {}).status,'independent-reference-required');
+  assert.equal(inspectPrivateSheetsSnapshot(encode(legacy), referenceFor(source)).status,'snapshot-matched');
+  assert.equal(inspectPrivateSheetsSnapshot(encode(legacy),referenceFor(fromFixture(43))).status,'backup-stale');
+  const changed = {...legacy,data:{...legacy.data,lastMutationId:'modified'}};
+  assert.equal(inspectPrivateSheetsSnapshot(encode(changed),referenceFor(source)).status,'revision-content-mismatch');
+  for (const invalid of [{...legacy,revision:41},{...legacy,revision:'042'},{...legacy,exportedAt:'yesterday'},
+    {...legacy,data:{...legacy.data,automation:null}},{...legacy,data:{...legacy.data,inventoryLots:[{id:'old',quantity:1,category:'BOX',condition:'old-invalid'}]}}]) {
+    assert.equal(inspectPrivateSheetsSnapshot(encode(invalid),referenceFor(source)).status,'backup-unverified');
+  }
+});
+
+test('sizing preserves a full export above the old cell budget and refuses huge or multibyte requests', () => {
+  const payload = fromFixture(42,{transactions:Array.from({length:1700},(_,i) => ({
+    id:'fixture-' + i, product:'架空のカード🃏', memo:'test-only-archive-note '.repeat(16)
+  }))});
+  assert.ok(JSON.stringify(payload.payload).length > 512_000);
+  assert.equal(check(payload).status,'snapshot-matched');
+  const tooManyChars = fromFixture(42,{automation:{health:{synthetic:'x'.repeat(1_540_000)}}});
+  assert.deepEqual(check(tooManyChars).blockers,['snapshot-sheet-capacity']);
+  const tooManyBytes = fromFixture(42,{automation:{health:{synthetic:'あ'.repeat(610_000)}}});
+  assert.deepEqual(check(tooManyBytes).blockers,['snapshot-sheet-capacity']);
 });
 
 test('local CLI emits only status and count fields, never a path, digest or transaction contents', t => {
@@ -41,7 +65,8 @@ test('local CLI emits only status and count fields, never a path, digest or tran
   t.after(() => rmSync(dir,{recursive:true,force:true}));
   const file = join(dir,'private-fixture.json');
   const backup = fromFixture(42,{lastMutationId:'do-not-print-synthetic-id'});
-  writeFileSync(file,JSON.stringify(backup));
+  const legacy = {app:'toreca-vault',schemaVersion:2,exportedAt:backup.createdAt,revision:backup.revision,data:backup.payload};
+  writeFileSync(file,JSON.stringify(legacy));
   const cli = fileURLToPath(new URL('../scripts/check-private-sheets-snapshot.js',import.meta.url));
   const result = spawnSync(process.execPath,[cli,file],{input:JSON.stringify(referenceFor(backup)),encoding:'utf8'});
   assert.equal(result.status,0,result.stderr);

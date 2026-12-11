@@ -147,6 +147,32 @@ export function parseBackupArtifact(source) {
   return { artifact, verification: verifyBackupArtifact(artifact) };
 }
 
+// The Android legacy button does not produce a checksummed artifact. Verify
+// the exact envelope shape before creating one in memory. Neither that hash
+// nor exportedAt is independent evidence of the current canonical state.
+export function parsePrivateSheetsBackup(source) {
+  const raw = Buffer.isBuffer(source) ? source : Buffer.from(String(source), 'utf8');
+  if (raw.length > MAX_BACKUP_ARTIFACT_BYTES) throw new Error('Backup exceeds size limit');
+  const decoded = new TextDecoder('utf-8', { fatal:true }).decode(raw);
+  const input = JSON.parse(decoded);
+  if (input && typeof input === 'object' && !Array.isArray(input) && Object.hasOwn(input,'app')) {
+    const revision = typeof input.revision === 'string' && /^(?:0|[1-9][0-9]*)$/.test(input.revision)
+      ? Number(input.revision) : input.revision;
+    if (Object.keys(input).sort().join(',') !== 'app,data,exportedAt,revision,schemaVersion' ||
+        input.app !== 'toreca-vault' || input.schemaVersion !== 2 || typeof input.exportedAt !== 'string' ||
+        !Number.isSafeInteger(revision) || revision < 0 ||
+        input.data?.schemaVersion !== 2 || input.data?.revision !== revision) {
+      throw new Error('Invalid legacy export wrapper');
+    }
+    // validateState can fill missing automation; refuse if conversion changes
+    // any source field rather than silently repairing the historical file.
+    const artifact = createBackupArtifact(input.data,{createdAt:input.exportedAt});
+    if (canonical(artifact.payload) !== canonical(input.data)) throw new Error('Legacy snapshot was not preserved exactly');
+    return { artifact, verification:verifyBackupArtifact(artifact) };
+  }
+  return { artifact:input, verification:verifyBackupArtifact(input) };
+}
+
 export function previewBackupRestore(artifact, currentSnapshot, { expectedCurrentRevision } = {}) {
   const backup = verifyBackupArtifact(artifact);
   const current = asJsonSnapshot(currentSnapshot);

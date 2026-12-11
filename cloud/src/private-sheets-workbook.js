@@ -1,7 +1,11 @@
 // Synchronous adapter for Apps Script's Advanced Sheets service. Only enable
 // in an isolated scratch project. No deployment/trigger is supplied here.
+import { utf8Length } from './queue-command-validation.js';
+
 const PURPOSE = 'synthetic-private-prototype';
-const CHUNK_SIZE = 8000;
+const CHUNK_SIZE = 24_000;
+// Reserve space under Sheets' recommended 2 MB request size for other rows.
+const SNAPSHOT_REQUEST_BYTES = 1_800_000;
 const MAX_CHUNKS = 64;
 const MAX_ROWS = 1000;
 const MAX_ROW_NUMBER = MAX_ROWS + 1;
@@ -20,7 +24,9 @@ function snapshotCells(state, sha256) {
   const digest = sha256(raw);
   if (count < 1 || count > MAX_CHUNKS || !HASH.test(digest)) throw new Error('scratch snapshot exceeds bounds');
   const chunks = Array.from({ length: count }, (_, i) => raw.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE));
-  return [state.revision, count, digest, ...padded(chunks, MAX_CHUNKS)];
+  const cells = [state.revision, count, digest, ...padded(chunks, MAX_CHUNKS)];
+  if (utf8Length(JSON.stringify(cells)) > SNAPSHOT_REQUEST_BYTES) throw new Error('scratch snapshot exceeds byte budget');
+  return cells;
 }
 
 function restore(values, sha256) {
@@ -29,6 +35,7 @@ function restore(values, sha256) {
     || !HASH.test(digest) || chunks.slice(0, count).length !== count
     || chunks.slice(0, count).some(x => typeof x !== 'string' || !x || x.length > CHUNK_SIZE)
     || chunks.slice(count).some(x => x !== '')) throw new Error('scratch snapshot shape invalid');
+  if (utf8Length(JSON.stringify(values)) > SNAPSHOT_REQUEST_BYTES) throw new Error('scratch snapshot exceeds byte budget');
   const raw = chunks.slice(0, count).join('');
   if (sha256(raw) !== digest) throw new Error('scratch snapshot digest mismatch');
   const state = JSON.parse(raw);
@@ -64,9 +71,10 @@ export function createPrivateSheetsWorkbook({ values, spreadsheetId, sha256 }) {
     const rows = get("'TV Ledger'!A2:E1001");
     const requests = new Set();
     const events = new Set();
-    return rows.map(([requestId, commandHash, businessEventKey = '', businessHash, revision]) => {
+    return rows.map(([requestId, commandHash, key, businessHash, revision]) => {
+      const businessEventKey = key ?? '';
       if (typeof requestId !== 'string' || !requestId || requests.has(requestId)
-        || !HASH.test(commandHash) || !HASH.test(businessHash) || (businessEventKey && events.has(businessEventKey))
+        || !HASH.test(commandHash) || !HASH.test(businessHash) || typeof businessEventKey !== 'string' || (businessEventKey && events.has(businessEventKey))
         || !Number.isSafeInteger(revision) || revision < 1) throw new Error('scratch ledger invalid');
       requests.add(requestId);
       if (businessEventKey) events.add(businessEventKey);

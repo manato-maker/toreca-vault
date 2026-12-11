@@ -145,7 +145,7 @@ test('Sheets adapter writes receipt, revision, and ledger in one RAW batch and n
       storage = { ...storage,
         "'TV Intake'!A2:G2":[[...source.slice(0,3), ...receipt.values[0]]],
         "'TV Scratch'!A2:BO2":snapshot.values,
-        "'TV Ledger'!A2:E1001":ledger.values
+        "'TV Ledger'!A2:E1001":ledger.values.map(row => row.map(value => value === '' ? null : value))
       };
       writes++;
     }

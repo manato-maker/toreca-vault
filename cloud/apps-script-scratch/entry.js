@@ -32,9 +32,6 @@ export function view(event) {
     const url = ScriptApp.getService().getUrl();
     if (!isScratchWebAppUrl(url)) throw new Error('scratch URL unavailable');
     const snapshot = workbook(props).readSnapshot();
-    // Do not silently reinterpret live/verified quote data without a compatible
-    // URL validator inside the Apps Script runtime.
-    if (snapshot.marketQuotes?.length) throw new Error('scratch does not support quote data');
     const params = event?.parameter || {};
     const html = renderDashboard(snapshot, snapshot.revision, params.month || '', new Date(), params.type || 'all', '', {
       calendarOnly: params.view === 'calendar', selectedDate: params.date || '', webAppUrl: url

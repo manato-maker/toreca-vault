@@ -5,7 +5,7 @@ const ALLOWED_TYPES = new Set([
 ]);
 const MAX_COMMAND_BYTES = 20_000;
 // Match Node's UTF-8 byte count without Buffer or TextEncoder.
-function utf8Length(value) {
+export function utf8Length(value) {
   let bytes = 0;
   for (const character of value) {
     const code = character.codePointAt(0);

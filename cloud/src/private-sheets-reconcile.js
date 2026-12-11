@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { parseBackupArtifact } from './backup-artifact.js';
+import { parsePrivateSheetsBackup } from './backup-artifact.js';
 import { parseIntakeRow } from './google-sheets-row-parser.js';
 import { inspectPrivateSheetsSnapshot } from './private-sheets-preflight.js';
 
@@ -64,7 +64,7 @@ export function inspectPrivateSheetsReceipts(backup, reference, evidence) {
     return { status:'receipt-evidence-unverified', liveWrite:false };
   }
 
-  const { artifact:{payload} } = parseBackupArtifact(backup);
+  const { artifact:{payload} } = parsePrivateSheetsBackup(backup);
   const audited = group(payload.auditLog, row => auditKey(row?.mutationId));
   const rowNumbers = group(evidence.intake, row => row?.rowNumber);
   const rawIds = group(evidence.intake, row => typeof row?.values?.[0] === 'string' ? row.values[0].trim() : undefined);

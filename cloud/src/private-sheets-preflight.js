@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { parseBackupArtifact } from './backup-artifact.js';
+import { parsePrivateSheetsBackup } from './backup-artifact.js';
 import { privateSheetsSnapshotCellCount } from './private-sheets-workbook.js';
 
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -13,14 +13,13 @@ export function inspectPrivateSheetsSnapshot(source, { revision, payloadHash } =
     return { status:'independent-reference-required', liveWrite:false };
   }
   let artifact, verification;
-  try { ({ artifact, verification } = parseBackupArtifact(source)); }
+  try { ({ artifact, verification } = parsePrivateSheetsBackup(source)); }
   catch { return { status:'backup-unverified', liveWrite:false }; }
   if (verification.revision < revision) return { status:'backup-stale', liveWrite:false };
   if (verification.revision > revision) return { status:'reference-stale', liveWrite:false };
   if (verification.payloadHash !== payloadHash) return { status:'revision-content-mismatch', liveWrite:false };
 
   const blockers = [];
-  if (artifact.payload.marketQuotes.length) blockers.push('host-quote-support');
   try { privateSheetsSnapshotCellCount(artifact.payload, digest); }
   catch { blockers.push('snapshot-sheet-capacity'); }
 
