@@ -38,28 +38,29 @@ function calendarDate(value) {
 }
 function eventsFor(lotteries) {
   const events = [];
-  const seen = new Set();
-  for (const [index, lottery] of lotteries.entries()) {
+  for (const lottery of lotteries) {
     if (!lottery || typeof lottery !== 'object') continue;
     const label = String(lottery.title || lottery.product || '品名未登録');
     const store = String(lottery.store || '').trim();
     const status = String(lottery.status || '').trim();
-    const add = (value, kind) => {
-      const day = calendarDate(value);
-      if (!day) return;
-      // Coalesce repeated date fields on one application only; same item and
-      // store can have separate valid applications and different outcomes.
-      const key = JSON.stringify([index, day, kind]);
-      if (seen.has(key)) return;
-      seen.add(key);
-      events.push({ date:day, kind, label, store, status });
-    };
-    add(lottery.deadline, '応募締切');
-    add(lottery.resultDate, RESULT_KIND);
-    add(lottery.receiveDeadline, '購入期限');
-    if (Array.isArray(lottery.resultDates)) {
-      for (const result of lottery.resultDates) add(typeof result === 'string' ? result : result?.date, RESULT_KIND);
+    const primary = calendarDate(lottery.resultDate);
+    const additional = Array.isArray(lottery.resultDates)
+      ? lottery.resultDates.map(result => calendarDate(typeof result === 'string' ? result : result?.date)) : [];
+    // An explicitly confirmed result supersedes tentative announcement dates.
+    // Deduplicate dates only within this application, never across applications.
+    const announcements = primary && FINAL_RESULT.has(status) ? [primary]
+      : [...new Set([primary, ...additional].filter(Boolean))].sort();
+    const deadline = calendarDate(lottery.deadline);
+    if (deadline) events.push({ date:deadline, kind:'応募締切', label, store, status });
+    const pickup = status === '落選' ? '' : calendarDate(lottery.receiveDeadline);
+    const finalDate = announcements[announcements.length - 1];
+    for (const day of announcements) {
+      events.push({ date:day, kind:RESULT_KIND, label, store, status,
+        pickupDeadline:day === finalDate ? pickup : '' });
     }
+    // A known deadline is still actionable if the announcement date is absent.
+    // Never invent an announcement date or put the same pickup on a second day.
+    if (pickup && !announcements.length) events.push({ date:pickup, kind:'受取期限（発表日未登録）', label, store, status });
   }
   return events.sort((a,b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
 }
@@ -244,7 +245,10 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
     return '<div class="event"><time class="event-date" datetime="' + esc(e.date) + '">' + esc(e.date.slice(5).replace('-', '/')) +
       '</time><span class="event-kind">' + esc(e.kind) + '</span><span class="event-description">' +
       esc(e.label) + '<small>' + esc(e.store || '店舗未登録') + '</small>' +
-      (status ? '<small class="event-status">' + esc(status) + '</small>' : '') + '</span></div>';
+      (status ? '<small class="event-status">' + esc(status) + '</small>' : '') +
+      (e.pickupDeadline ? '<small class="event-pickup">' +
+        (FINAL_RESULT.has(e.status) ? '受取期限 ' : '当選時の受取期限 ') + '<time datetime="' + esc(e.pickupDeadline) + '">' +
+        esc(e.pickupDeadline.replace(/-/g, '/')) + '</time></small>' : '') + '</span></div>';
   };
   const resultEvents = relevantEvents.filter(e => e.kind === RESULT_KIND);
   const otherEvents = relevantEvents.filter(e => e.kind !== RESULT_KIND);
@@ -254,13 +258,13 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
   const eventGroup = (label, group) => group.length
     ? '<h4 class="event-group">' + esc(label) + '</h4>' + group.map(renderEvent).join('') : '';
   const calendarPanel = '<section class="panel" id="calendar"><div class="panel-top"><h2>予定カレンダー</h2>' +
-    '<span class="minor">発表日・購入期限</span></div>' + calendar(month,monthEvents,today,selected,app,external) +
+    '<span class="minor">発表日・受取期限</span></div>' + calendar(month,monthEvents,today,selected,app,external) +
     '<div id="event-list" class="event-list"><h2>' + esc(selected ? selected.replace(/-/g,'/') : month) + ' の予定</h2>' +
     (selected ? '<a class="minor calendar-all" href="' + calendarLink(app,month,'','event-list') + '"' + external + '>月全体の予定を見る</a>' : '') +
     '<h3>抽選結果の発表日</h3>' +
     (resultEvents.length ? eventGroup('これから発表', upcoming) + eventGroup('結果確認・過去の発表', laterCheck)
       : '<p class="empty">発表日が登録された抽選はありません。</p>') +
-    '<h3 class="other-events">応募締切・購入期限</h3>' +
+    '<h3 class="other-events">応募締切・発表日未登録の受取期限</h3>' +
     (otherEvents.length ? otherEvents.map(renderEvent).join('') : '<p class="empty">登録された締切・期限はありません。</p>') +
     '</div></section>';
   const transactionRows = visibleTransactions.length ? visibleTransactions.map(t => {

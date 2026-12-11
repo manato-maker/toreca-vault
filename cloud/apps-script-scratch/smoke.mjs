@@ -112,14 +112,16 @@ assert.match(stock,/非公開試作/);
 assert.match(stock,/￥200/);
 insert(3,{
   requestId:'normalchat:synthetic-lottery',type:'lottery',title:'模擬抽選',store:'架空抽選店',
-  owner:'fixture',status:'応募済',applicationDate:'2026-12-11',resultDate:'2026-12-15'
+  owner:'fixture',status:'応募済',applicationDate:'2026-12-11',resultDate:'2026-12-15',receiveDeadline:'2026-12-19'
 });
 expectedBusinessKey = parseGoogleSheetsIntakeRow({values:intake[3]}).businessEventKey;
 properties.TV_SCRATCH_ROW = '3';
 assert.equal(ctx.runTorecaScratchReport_(),'v2-applied');
 assert.equal(ledger[3][2],expectedBusinessKey);
 const day = view({view:'calendar',month:'2026-12',date:'2026-12-15'});
-assert.match(day,/模擬抽選.*架空抽選店/);
+assert.match(day,/模擬抽選.*架空抽選店.*当選時の受取期限 <time datetime="2026-12-19"/);
+const pickupDay = view({view:'calendar',month:'2026-12',date:'2026-12-19'});
+assert.doesNotMatch(pickupDay,/模擬抽選/);
 assert.doesNotMatch(day,/<section[^>]+id="history"/);
 assert.ok(day.includes(url + '?view=calendar&amp;month=2026-12&amp;date=2026-12-15#event-list" target="_top"'));
 assert.equal(writes,2);
