@@ -35,7 +35,7 @@ function harness(commands, base = emptyV2()) {
     readSnapshot: () => structuredClone(book.base),
     readRequest: id => structuredClone(book.requests.find(row => row.requestId === id)),
     readBusinessEvent: key => structuredClone(book.requests.find(row => row.businessEventKey === key)),
-    hasPendingPurchase: id => book.rows.some(row => row.values[0] === id && row.values[3] === 'new' &&
+    hasPendingPurchases: ids => book.rows.some(row => ids.includes(row.values[0]) && row.values[3] === 'new' &&
       parseGoogleSheetsIntakeRow(row).command.type === 'purchase'),
     commitReport(edit) {
       assert.ok(held);

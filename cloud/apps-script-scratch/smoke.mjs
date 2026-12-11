@@ -23,7 +23,7 @@ const properties = {
 };
 const owner = properties.TV_SCRATCH_OWNER_EMAIL;
 let active = '', effective = owner, locked = false, reads = 0, writes = 0;
-let expectedBusinessKey;
+let expectedBusinessKey, failAfterWrite = false;
 const url = 'https://script.google.com/macros/s/syntheticDeploymentId123456789/exec';
 let serviceUrl = url;
 const scratch = { 1:seed[0], 2:seed[1] }, intake = {}, ledger = {};
@@ -55,6 +55,7 @@ const values = {
       loc.book[loc.first] = existing;
     }
     writes++;
+    if (failAfterWrite) { failAfterWrite=false; throw new Error('simulated lost Sheets response'); }
   }
 };
 const ctx = createContext({
@@ -93,6 +94,7 @@ assert.match(view({}),/表示できません/);
 assert.equal(reads,0);
 serviceUrl = url;
 assert.equal(ctx.runTorecaScratchReport_(),'disabled');
+assert.equal(ctx.runTorecaScratchWindow_().status,'disabled');
 assert.equal(reads,0);
 properties.TV_SCRATCH_WRITE_ENABLED = 'synthetic-one-row';
 function insert(row, command) { intake[row]=[command.requestId,JSON.stringify(command),'','new']; }
@@ -140,4 +142,37 @@ assert.match(priced,/出典確認済みの買取価格/);
 assert.match(priced,/￥1,600/);
 assert.match(priced,/https:\/\/x\.com\/amtaf_shop\/status\/1234567890123456789/);
 
-console.log('Apps Script bundle smoke passed: owner guard, synthetic-only atomic write, dedup, stock and Android calendar route (mock Google APIs).');
+const pack = {
+  requestId:'normalchat:synthetic-pack',type:'purchase',product:'架空パック',
+  store:'架空店',category:'パック',condition:'対象外',quantity:2,unitCost:100,date:'2026-12-11'
+};
+insert(4,{...pack,requestId:'normalchat:synthetic-open',type:'open-packs',quantity:1,sourcePurchaseRequestId:pack.requestId});
+insert(5,pack);
+insert(6,{...pack,requestId:'non-synthetic-must-not-change'});
+insert(7,{...pack,requestId:'normalchat:synthetic-outside-window'});
+properties.TV_SCRATCH_WRITE_ENABLED = 'synthetic-three-row-window';
+properties.TV_SCRATCH_ROW = '4';
+assert.equal(ctx.runTorecaScratchReport_(),'disabled');
+const plain = value => JSON.parse(JSON.stringify(value));
+const count = (applied,skipped,waiting) => ({applied,duplicate:0,review:0,skipped,waiting});
+assert.deepEqual(plain(ctx.runTorecaScratchWindow_()),{status:'window-checked',counts:count(1,1,1)});
+assert.equal(intake[4][3],'new');
+assert.deepEqual(plain(ctx.runTorecaScratchWindow_()),{status:'window-checked',counts:count(1,2,0)});
+assert.equal(intake[4][3],'v2-applied');
+assert.equal(JSON.parse(scratch[2][3]).inventoryLots.find(x=>x.product===pack.product).quantity,1);
+assert.equal(intake[6][3],'new');
+assert.equal(intake[7][3],'new');
+assert.deepEqual(plain(ctx.runTorecaScratchWindow_()),{status:'window-checked',counts:count(0,3,0)});
+insert(8,{...pack,requestId:'normalchat:synthetic-response-lost',product:'架空品A'});
+insert(9,{...pack,requestId:'normalchat:synthetic-after-retry',product:'架空品B'});
+properties.TV_SCRATCH_ROW = '8';
+failAfterWrite = true;
+const before = writes;
+assert.deepEqual(plain(ctx.runTorecaScratchWindow_()),{status:'stopped-unverified',counts:count(0,0,0)});
+assert.equal(writes,before+1);
+assert.equal(intake[8][3],'v2-applied');
+assert.equal(intake[9][3],'new');
+assert.deepEqual(plain(ctx.runTorecaScratchWindow_()),{status:'window-checked',counts:count(1,2,0)});
+assert.equal(writes,before+2);
+assert.equal(intake[9][3],'v2-applied');
+console.log('Apps Script bundle smoke passed: owner guard, dedup, stock, calendar, and bounded window recovery (mock Google APIs).');

@@ -65,7 +65,7 @@ export function createPrivateSheetsReportProcessor({ parseRow, sha256, workbook,
             result = business.businessHash === businessHash
               ? receipt('duplicate', 'business-duplicate', business.requestId)
               : receipt('review', 'business-collision');
-          } else if (sources.some(id => workbook.hasPendingPurchase(id))) {
+          } else if (sources.length && workbook.hasPendingPurchases(sources)) {
             return 'waiting-for-purchase';
           } else {
             let applied;

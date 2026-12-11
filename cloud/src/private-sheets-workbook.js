@@ -90,11 +90,13 @@ export function createPrivateSheetsWorkbook({ values, spreadsheetId, sha256 }) {
     purpose:PURPOSE, readSnapshot, readIntake,
     readRequest: id => readLedger().find(row => row.requestId === id),
     readBusinessEvent: key => readLedger().find(row => row.businessEventKey === key),
-    hasPendingPurchase(id) {
-      // Bounded prototype only; never scan the owner intake.
+    hasPendingPurchases(ids) {
+      // One bounded lookup per report even with multiple purchase selectors.
+      const sources = new Set(ids);
+      // Never scan the owner intake.
       return get("'TV Intake'!A2:D1001").some(([requestId, payload, , status]) => {
-        if (requestId !== id || status !== 'new') return false;
-        try { const command = JSON.parse(payload); return command?.requestId === id && command.type === 'purchase'; }
+        if (!sources.has(requestId) || status !== 'new') return false;
+        try { const command = JSON.parse(payload); return command?.requestId === requestId && command.type === 'purchase'; }
         catch { return false; }
       });
     },

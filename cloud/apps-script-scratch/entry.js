@@ -4,6 +4,7 @@ import { renderDashboard, isScratchWebAppUrl } from '../src/dashboard-view.js';
 import { parseIntakeRow } from '../src/google-sheets-row-parser.js';
 import { createPrivateSheetsWorkbook } from '../src/private-sheets-workbook.js';
 import { createPrivateSheetsReportProcessor } from '../src/private-sheets-report.js';
+import { runScratchWindow } from './batch.js';
 
 function ownedProperties() {
   const props = PropertiesService.getScriptProperties();
@@ -51,9 +52,19 @@ export function runOne() {
   if (props.getProperty('TV_SCRATCH_WRITE_ENABLED') !== 'synthetic-one-row') return 'disabled';
   const rowNumber = Number(props.getProperty('TV_SCRATCH_ROW'));
   if (!Number.isSafeInteger(rowNumber) || rowNumber < 2 || rowNumber > 1001) return 'invalid-scratch-row';
+  return processor(props)(rowNumber);
+}
+
+function processor(props) {
   return createPrivateSheetsReportProcessor({
     workbook: workbook(props), lock: LockService.getScriptLock(), sha256,
     parseRow: row => parseIntakeRow(row, sha256),
     allowRow: row => /^normalchat:synthetic-[A-Za-z0-9_-]{1,60}$/.test(row.values[0])
-  })(rowNumber);
+  });
+}
+
+export function runBatch() {
+  const props = ownedProperties();
+  if (props.getProperty('TV_SCRATCH_WRITE_ENABLED') !== 'synthetic-three-row-window') return {status:'disabled'};
+  return runScratchWindow(Number(props.getProperty('TV_SCRATCH_ROW')), () => processor(props));
 }
