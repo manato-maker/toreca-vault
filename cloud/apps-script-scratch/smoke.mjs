@@ -175,4 +175,22 @@ assert.equal(intake[9][3],'new');
 assert.deepEqual(plain(ctx.runTorecaScratchWindow_()),{status:'window-checked',counts:count(1,2,0)});
 assert.equal(writes,before+2);
 assert.equal(intake[9][3],'v2-applied');
+// One paid synthetic receipt, using the actual emitted bundle and host adapter.
+const paid = JSON.parse(scratch[2][3]);
+paid.lotteries.push({id:'fixture-paid-win',title:'架空受取箱',store:'受取店',owner:'家族分',status:'当選',
+  resultDate:'2026-12-09',orderNumber:'FIXTURE-ORDER',quantity:1,category:'BOX'});
+const paidRaw = JSON.stringify(paid);
+scratch[2] = [paid.revision,1,sha256(paidRaw),paidRaw];
+insert(11,{requestId:'normalchat:synthetic-paid-receipt',type:'lottery-receipt',title:'架空受取箱',store:'受取店',
+  owner:'家族分',receivedDate:'2026-12-11',resultDate:'2026-12-09',verifiedBoxPurchase:{lotteryId:'fixture-paid-win',orderId:'FIXTURE-ORDER',
+    purchaseDate:'2026-12-10',condition:'シュリンクあり',quantity:1,unitCost:700}});
+properties.TV_SCRATCH_WRITE_ENABLED = 'synthetic-one-row';
+properties.TV_SCRATCH_ROW = '11';
+assert.equal(ctx.runTorecaScratchReport_(),'v2-applied');
+assert.equal(ctx.runTorecaScratchReport_(),'skipped');
+const saved = JSON.parse(scratch[2][3]);
+assert.equal(saved.inventoryLots.filter(x => x.sourceLotteryId === 'fixture-paid-win').length,1);
+assert.equal(saved.transactions.filter(x => x.sourceLotteryId === 'fixture-paid-win').length,1);
+assert.match(view({}),/架空受取箱/);
+assert.match(view({view:'history',type:'purchase'}),/架空受取箱/);
 console.log('Apps Script bundle smoke passed: owner guard, dedup, stock, calendar, and bounded window recovery (mock Google APIs).');

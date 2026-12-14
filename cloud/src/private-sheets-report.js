@@ -69,7 +69,7 @@ export function createPrivateSheetsReportProcessor({ parseRow, sha256, workbook,
             return 'waiting-for-purchase';
           } else {
             let applied;
-            try { applied = applyChatCommand(base, command, { now: clock }); } catch {
+            try { applied = applyChatCommand(base, command, { now: clock, allowStockReceipt: true }); } catch {
               result = receipt('review', 'command-needs-review');
             }
             if (applied?.duplicate) {

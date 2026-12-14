@@ -456,3 +456,56 @@ test('malformed explicit pack sources never fall back to an unrelated inventory 
     /source IDs are invalid/);
   assert.deepEqual(state, before);
 });
+
+function verifiedBoxFixture() {
+  const state = emptyV2();
+  const common = {title:'模擬商品', store:'架空店', status:'当選', category:'BOX', quantity:1, resultDate:'2026-11-01'};
+  state.lotteries.push(
+    {...common,id:'self-win',owner:'本人分',orderNumber:'SELF-123'},
+    {...common,id:'family-win',owner:'嫁分',orderNumber:'FAMILY-456'}
+  );
+  const command = {type:'lottery-receipt',requestId:'receipt-test',product:common.title,store:common.store,owner:'家族分',
+    receivedDate:'2026-11-03',resultDate:common.resultDate,verifiedBoxPurchase:{lotteryId:'family-win',orderId:'FAMILY-456',
+      purchaseDate:'2026-11-02',condition:'シュリンクあり',quantity:1,unitCost:6000}};
+  return {state,command};
+}
+
+test('opt-in linked receipt adds one purchase and stock lot without touching the other household application', () => {
+  const {state,command} = verifiedBoxFixture();
+  const apply = (base,input) => applyChatCommand(base,input,{allowStockReceipt:true,now:0});
+  assert.throws(() => run(state,command),/not enabled/);
+  const {state:next} = apply(state,command);
+  assert.equal(next.revision,1);
+  assert.equal(next.auditLog.length,1);
+  assert.deepEqual(next.lotteries[0],state.lotteries[0]);
+  assert.equal(next.lotteries[1].receiptStatus,'受取済み');
+  assert.equal(next.transactions.length,1);
+  assert.equal(next.transactions[0].date,'2026-11-02');
+  assert.equal(next.transactions[0].total,6000);
+  assert.equal(next.transactions[0].sourceLotteryId,'family-win');
+  assert.equal(next.inventoryLots.length,1);
+  assert.equal(next.inventoryLots[0].acquiredAt,'2026-11-03');
+  assert.equal(next.inventoryLots[0].condition,'あり');
+  assert.equal(next.inventoryLots[0].sourceTransactionId,next.transactions[0].id);
+  assert.deepEqual(apply(next,command).state,next);
+  assert.throws(() => apply(next,{...command,requestId:'different-id'}),/existing purchase/);
+});
+
+test('unverified order, owner, partial history and already linked purchases cannot create stock', () => {
+  const {state,command} = verifiedBoxFixture();
+  const apply = (base,input) => applyChatCommand(base,input,{allowStockReceipt:true,now:0});
+  const p = command.verifiedBoxPurchase;
+  for (const change of [{orderId:'OTHER'},{lotteryId:'self-win'},{unitCost:undefined},{quantity:2},{condition:''},{purchaseDate:'2026-11-04'}]) {
+    assert.throws(() => apply(state,{...command,verifiedBoxPurchase:{...p,...change}}));
+  }
+  assert.throws(() => apply(state,{...command,owner:'本人分'}),/does not match/);
+  const other = apply(state,{...command,requestId:'distinct',owner:'本人分',
+    verifiedBoxPurchase:{...p,lotteryId:'self-win',orderId:'SELF-123'}}).state;
+  assert.equal(apply(other,command).state.inventoryLots.length,2);
+  const partial = run(state,{type:'purchase',requestId:'old',product:command.product,store:command.store,
+    condition:'あり',date:'2026-11-01',category:'BOX',quantity:1,unitCost:6000}).state;
+  partial.inventoryLots = []; // A historical purchase can have been sold or opened.
+  assert.throws(() => apply(partial,command),/requires reconciliation/);
+  assert.equal(partial.transactions.length,1);
+  assert.equal(state.inventoryLots.length,0);
+});

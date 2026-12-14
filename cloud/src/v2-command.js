@@ -653,6 +653,70 @@ function applyLotteryResult(state, command, requestId, mutationId, now) {
   return { state: next, duplicate: false, mutationId, lotteryIds: [item.id] };
 }
 
+// Only the isolated Sheets host opts into stock receipts. A receipt message
+// by itself is not payment evidence, and the existing receipt path stays stock-neutral.
+function applyVerifiedBoxReceipt(state, command, requestId, mutationId, now) {
+  const proof = command.verifiedBoxPurchase;
+  if (!proof || typeof proof !== 'object' || Array.isArray(proof)) throw new TypeError('verified box purchase is required');
+  const { lotteryId, orderId, condition, quantity, unitCost } = proof;
+  const receivedDate = commandDate(command, 'receivedDate');
+  const resultDate = commandDate(command, 'resultDate');
+  const purchaseDate = commandDate(proof, 'purchaseDate');
+  const owner = lotteryOwnerIdentity(command.owner);
+  const product = String(command.product || command.title || '').trim();
+  const store = String(command.store || '').trim();
+  if (!owner || !product || !store || !String(lotteryId || '').trim()
+    || typeof orderId !== 'string' || !/^[A-Za-z0-9._:-]{1,120}$/.test(orderId)
+    || !['シュリンクあり', 'シュリンクなし'].includes(condition)
+    || !Number.isSafeInteger(quantity) || quantity <= 0
+    || !Number.isSafeInteger(unitCost) || unitCost <= 0
+    || !Number.isSafeInteger(unitCost * quantity) || purchaseDate > receivedDate || resultDate > receivedDate) {
+    throw new TypeError('verified box purchase fields are incomplete');
+  }
+  const targets = state.lotteries.filter(row => row.id === lotteryId);
+  const target = targets[0];
+  if (targets.length !== 1 || !lotteryIdentity(target, command)
+    || lotteryOwnerIdentity(target.owner) !== owner
+    || String(target.resultDate || '').slice(0, 10) !== resultDate
+    || lotteryProductIdentity(product) !== lotteryProductIdentity(target.title || target.product)
+    || ![target.orderNumber, target.receiptOrderId].some(key => key === orderId)
+    || (target.orderNumber && target.orderNumber !== orderId)
+    || (target.receiptOrderId && target.receiptOrderId !== orderId)
+    || (target.category && target.category !== 'BOX')
+    || (target.quantity != null && Number(target.quantity) !== quantity)
+    || !['当選', '購入済'].includes(target.status)
+    || (target.receivedDate && target.receivedDate !== receivedDate)) {
+    throw new Error('verified order does not match one winning application');
+  }
+  if (state.lotteries.some(row => row !== target && norm(row.store) === norm(store)
+      && [row.orderNumber, row.receiptOrderId].includes(orderId))) {
+    throw new Error('order is linked to multiple lottery records');
+  }
+
+  // An older unlinked purchase cannot be proved distinct just because it was
+  // booked before delivery or used a different request ID. Do not create stock.
+  const sameProduct = row => [row.productKey, row.product]
+    .some(value => value && lotteryProductIdentity(value) === lotteryProductIdentity(product));
+  const potential = row => row.sourceLotteryId === lotteryId
+    || (row.orderNumber === orderId && norm(row.store) === norm(store))
+    || (!row.sourceLotteryId && (!row.orderNumber || !row.store)
+      && sameProduct(row) && (!row.store || norm(row.store) === norm(store)));
+  if (state.transactions.some(row => row.type === 'purchase' && potential(row))
+      || state.inventoryLots.some(potential)) throw new Error('existing purchase or stock requires reconciliation');
+
+  const applied = applyPurchase(state, { product, category:'BOX', condition:condition === 'シュリンクあり' ? 'あり' : condition, quantity, unitCost, date:purchaseDate, store }, requestId, mutationId);
+  const next = applied.state;
+  const item = next.lotteries.find(row => row.id === lotteryId);
+  const tx = next.transactions.find(row => row.id === applied.transactionIds[0]);
+  const lot = next.inventoryLots.find(row => row.sourceTransactionId === tx.id);
+  Object.assign(tx, {sourceLotteryId:lotteryId, orderNumber:orderId});
+  Object.assign(lot, {sourceLotteryId:lotteryId, acquiredAt:receivedDate});
+  Object.assign(item, {status:'購入済', receiptStatus:'受取済み', receivedDate, updatedAt:new Date(now).toISOString()});
+  appendAutomationRequest(next, 'chatLotteryReceiptIds', requestId, 500);
+  validateState(next);
+  return {...applied, lotteryIds:[lotteryId]};
+}
+
 function applyLotteryReceipt(state, command, requestId, mutationId, now) {
   const receivedDate = String(command.receivedDate || command.date || '');
   if (!isoDate(receivedDate)) throw new TypeError('receivedDate must be a valid YYYY-MM-DD date');
@@ -699,11 +763,14 @@ function applyLotteryBulk(state, command, requestId, mutationId, now) {
 }
 
 /** Pure V2 state transition for the first safe command set; it never performs I/O. */
-export function applyChatCommand(currentState, command, { now = Date.now() } = {}) {
+export function applyChatCommand(currentState, command, { now = Date.now(), allowStockReceipt = false } = {}) {
   checkBase(currentState);
   if (!Number.isFinite(now) || now < 0) throw new TypeError('now must be a non-negative timestamp');
   if (!command || typeof command !== 'object' || Array.isArray(command)) throw new TypeError('command must be an object');
   const { requestId, type, mutationId } = requestParts(command);
+  if (type === 'lottery-receipt' && Object.hasOwn(command, 'verifiedBoxPurchase') && !allowStockReceipt) {
+    throw new Error('verified stock receipt is not enabled on this host');
+  }
   if (priorMutation(currentState, mutationId)) return { state: clone(currentState), duplicate: true, mutationId };
   switch (type) {
     case 'purchase': return applyPurchase(currentState, command, requestId, mutationId);
@@ -714,7 +781,9 @@ export function applyChatCommand(currentState, command, { now = Date.now() } = {
     case 'open-packs': return applyOpening(currentState, command, requestId, mutationId);
     case 'lottery': return applyLottery(currentState, command, requestId, mutationId, now);
     case 'lottery-result-exact': return applyLotteryResult(currentState, command, requestId, mutationId, now);
-    case 'lottery-receipt': return applyLotteryReceipt(currentState, command, requestId, mutationId, now);
+    case 'lottery-receipt': return Object.hasOwn(command, 'verifiedBoxPurchase')
+      ? applyVerifiedBoxReceipt(currentState, command, requestId, mutationId, now)
+      : applyLotteryReceipt(currentState, command, requestId, mutationId, now);
     case 'lottery-bulk': return applyLotteryBulk(currentState, command, requestId, mutationId, now);
     default: throw new Error(`command type ${type || '(empty)'} is not implemented; manual review required`);
   }
