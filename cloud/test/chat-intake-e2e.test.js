@@ -440,3 +440,77 @@ test('a direct queue request cannot submit a paid stock receipt as Sheets intake
   assert.equal(response.status,422);
   assert.deepEqual(h.readState().payload,state);
 });
+
+function deliveryStatusFixture() {
+  const {state, basic} = paidReceiptFixture();
+  const target = state.lotteries[0];
+  Object.assign(target, {title:'ポケモンカードゲーム MEGA 拡張パック「架空BOX商品」', receiveDeadline:'2026-11-08'});
+  state.lotteries.push({...target,id:'example-self-win',owner:'本人分',orderNumber:'FIXTURE-SELF'});
+  const report = {...basic, requestId:'normalchat:example-status-family', product:'架空BOX商品 BOX',
+    receiptStatusOnly:true, evidenceType:'chat-report', reportedDate:'2026-11-04'};
+  delete report.resultDate;
+  delete report.receivedDate;
+  return {state,report};
+}
+
+test('confirmed household delivery with no receipt or result date updates the app status, not stock', async t => {
+  const {state,report} = deliveryStatusFixture();
+  const retry = {...report, requestId:'normalchat:status-reported-again', reportedDate:'2026-11-05'};
+  const exactDate = {...report, requestId:'normalchat:status-date-confirmed', reportedDate:'2026-11-05', receivedDate:'2026-11-03'};
+  const h = harness([report,retry,exactDate],state);
+  const drain = createCommandBatchWorker({queue:h.queue,store:h.store, batchSize:1,
+    statusReceiptSheetHash:digest(SPREADSHEET_ID), clock:() => 250});
+  const scheduledAt = new Date('2026-11-04T00:00:00Z');
+  assert.equal((await h.intake()).enqueued,3);
+  assert.equal((await drain({scheduledAt})).done,1);
+  let next = h.readState().payload;
+  assert.equal(next.lotteries[0].receivedDate,'');
+  assert.equal(next.lotteries[0].receiptReportedDate,'2026-11-04');
+  assert.deepEqual(next.lotteries[1],state.lotteries[1]);
+  assert.equal(next.revision,1);
+  assert.equal((await drain({scheduledAt})).done,1);
+  assert.equal(h.readState().revision,1);
+
+  const dashboard = createDashboardServer({store:h.store, verifyIap:async () => true, now:() => scheduledAt});
+  await new Promise(resolve => dashboard.listen(0,'127.0.0.1',resolve));
+  t.after(() => new Promise(resolve => dashboard.close(resolve)));
+  const get = async day => {
+    const r = await fetch('http://127.0.0.1:' + dashboard.address().port +
+      '/app?view=calendar&month=2026-11&date=' + day, {headers:{'x-goog-iap-jwt-assertion':'fixture-only'}});
+    assert.equal(r.status,200); return r.text();
+  };
+  const beforeDateKnown = await get('2026-11-01');
+  assert.match(beforeDateKnown,/event-owner">家族分<\/small><small class="event-status">受取済み（日付未確認）/);
+  assert.match(beforeDateKnown,/event-owner">本人分<\/small><small class="event-status">当選</);
+  assert.equal([...beforeDateKnown.matchAll(/class="event-pickup">受取期限/g)].length,1);
+
+  assert.equal((await drain({scheduledAt})).done,1);
+  assert.equal((await h.reconcile()).finalized,3);
+  assert.deepEqual(h.rows.map(row=>row.values[3]),['v2-applied','duplicate','v2-applied']);
+  next = h.readState().payload;
+  assert.equal(next.lotteries[0].receivedDate,'2026-11-03');
+  assert.deepEqual(next.transactions,[]);
+  assert.deepEqual(next.inventoryLots,[]);
+  assert.match(await get('2026-11-01'),/event-status">受取済み 2026\/11\/03/);
+  assert.doesNotMatch(await get('2026-11-03'),/event-status">受取済み/);
+});
+
+test('ambiguous wins, mismatched household owner and unbound delivery inputs do not clear receipt status', async () => {
+  const {state,report} = deliveryStatusFixture();
+  const scheduledAt = new Date('2026-11-04T00:00:00Z');
+  for (const [mutate, sheet] of [
+    [x=>x.lotteries.push({...x.lotteries[0],id:'second-family-win'}),digest(SPREADSHEET_ID)],
+    [x=>{x.lotteries[0].owner='';},digest(SPREADSHEET_ID)],
+    [()=>{},digest('wrong-fixture-sheet')]
+  ]) {
+    const initial = structuredClone(state);
+    mutate(initial);
+    const h = harness([report],initial);
+    assert.equal((await h.intake()).enqueued,1);
+    const drain = createCommandBatchWorker({queue:h.queue,store:h.store,statusReceiptSheetHash:sheet});
+    assert.equal((await drain({scheduledAt})).review,1);
+    assert.equal((await h.reconcile()).finalized,1);
+    assert.deepEqual(h.rows[0].values.slice(3,5),['review','delivery-status-review']);
+    assert.deepEqual(h.readState().payload,initial);
+  }
+});

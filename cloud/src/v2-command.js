@@ -686,6 +686,7 @@ function applyVerifiedBoxReceipt(state, command, requestId, mutationId, now) {
     || (target.category && target.category !== 'BOX')
     || (target.quantity != null && Number(target.quantity) !== quantity)
     || !['当選', '購入済'].includes(target.status)
+    || (target.receiptReportedDate && receivedDate > target.receiptReportedDate)
     || (target.receivedDate && target.receivedDate !== receivedDate)) {
     throw new VerifiedStockReceiptNeedsReview('verified order does not match one winning application');
   }
@@ -716,6 +717,60 @@ function applyVerifiedBoxReceipt(state, command, requestId, mutationId, now) {
   appendAutomationRequest(next, 'chatLotteryReceiptIds', requestId, 500);
   validateState(next);
   return {...applied, lotteryIds:[lotteryId]};
+}
+
+export class DeliveryStatusNeedsReview extends Error {}
+
+function receiptProductName(value) {
+  return norm(value).replace(/^ポケモンカードゲームmega拡張パック/, '')
+    .replace(/box$/, '').replace(/^[「『]+|[」』]+$/g, '');
+}
+
+// Owner-confirmed delivery can settle the schedule without touching spend or inventory.
+function applyDeliveryStatus(state, command, requestId, mutationId, now) {
+  const owner = lotteryOwnerIdentity(command.owner);
+  const product = receiptProductName(command.title || command.product);
+  const store = norm(command.store);
+  const reported = commandDate(command, 'reportedDate');
+  const received = command.receivedDate ? commandDate(command, 'receivedDate') : '';
+  const result = command.resultDate ? commandDate(command, 'resultDate') : '';
+  const latest = received || reported;
+  if (command.receiptStatusOnly !== true || !['self', 'family'].includes(owner) || !product || !store
+    || (received && received > reported) || (result && result > latest)
+    || Object.hasOwn(command, 'verifiedBoxPurchase')) throw new TypeError('invalid delivery status report');
+
+  const targets = state.lotteries.filter(item => {
+    const targetOwner = lotteryOwnerIdentity(item.owner);
+    const targetResult = String(item.resultDate || '').slice(0, 10);
+    return receiptProductName(item.title || item.product) === product && norm(item.store) === store
+      && (!targetOwner || targetOwner === owner) && (!targetResult || targetResult <= latest)
+      && (!result || targetResult === result)
+      && ['当選', '購入済'].includes(item.status);
+  });
+  const target = targets[0];
+  if (targets.length !== 1 || !target?.id || state.lotteries.filter(item => item.id === target.id).length !== 1
+    || lotteryOwnerIdentity(target.owner) !== owner
+    || (target.category && target.category !== 'BOX')
+    || (target.quantity != null && Number(target.quantity) !== 1)) {
+    throw new DeliveryStatusNeedsReview('delivery does not match exactly one confirmed household BOX win');
+  }
+  const oldDate = String(target.receivedDate || '');
+  const oldReport = String(target.receiptReportedDate || '');
+  if ((oldDate && received && oldDate !== received) || (oldReport && received && received > oldReport)) {
+    throw new DeliveryStatusNeedsReview('delivery date conflicts with previous evidence');
+  }
+  if (target.receiptStatus === '受取済み' && (oldDate || !received)) {
+    return { state: clone(state), duplicate: true, mutationId, lotteryIds: [target.id] };
+  }
+  const next = clone(state);
+  const item = next.lotteries.find(row => row.id === target.id);
+  item.receiptStatus = '受取済み';
+  item.receivedDate = received || oldDate;
+  item.receiptReportedDate = oldReport || reported;
+  item.updatedAt = new Date(now).toISOString();
+  appendAutomationRequest(next, 'chatLotteryReceiptIds', requestId, 500);
+  finishMutation(next, mutationId, []);
+  return { state: next, duplicate: false, mutationId, lotteryIds: [item.id] };
 }
 
 function applyLotteryReceipt(state, command, requestId, mutationId, now) {
@@ -764,13 +819,18 @@ function applyLotteryBulk(state, command, requestId, mutationId, now) {
 }
 
 /** Pure V2 state transition for the first safe command set; it never performs I/O. */
-export function applyChatCommand(currentState, command, { now = Date.now(), allowStockReceipt = false } = {}) {
+export function applyChatCommand(currentState, command, { now = Date.now(), allowStockReceipt = false, allowStatusReceipt = false } = {}) {
   checkBase(currentState);
   if (!Number.isFinite(now) || now < 0) throw new TypeError('now must be a non-negative timestamp');
   if (!command || typeof command !== 'object' || Array.isArray(command)) throw new TypeError('command must be an object');
   const { requestId, type, mutationId } = requestParts(command);
   if (type === 'lottery-receipt' && Object.hasOwn(command, 'verifiedBoxPurchase') && !allowStockReceipt) {
     throw new VerifiedStockReceiptNeedsReview('verified stock receipt is not enabled on this host');
+  }
+  if (type === 'lottery-receipt' && Object.hasOwn(command, 'receiptStatusOnly')) {
+    if (!allowStatusReceipt) throw new DeliveryStatusNeedsReview('delivery status report requires the configured intake');
+    if (priorMutation(currentState, mutationId)) return { state: clone(currentState), duplicate: true, mutationId };
+    return applyDeliveryStatus(currentState, command, requestId, mutationId, now);
   }
   if (priorMutation(currentState, mutationId)) return { state: clone(currentState), duplicate: true, mutationId };
   switch (type) {

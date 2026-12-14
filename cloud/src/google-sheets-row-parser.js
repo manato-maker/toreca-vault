@@ -75,6 +75,23 @@ function confirmedChatLotteryLifecycleFingerprint(command, requestId, kind, sha2
 
 function parseIdentity(value, command, requestId, sha256) {
   const kind = EVENT_KINDS.get(String(command.type || ''));
+  if (kind === 'receipt' && Object.hasOwn(command, 'receiptStatusOnly')) {
+    const normalize = value => String(value || '').normalize('NFKC').toLocaleLowerCase('ja').replace(/[\s\u3000]/g, '');
+    const date = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      && Number.isFinite(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().slice(0,10) === value;
+    const title = normalize(command.title || command.product);
+    const store = normalize(command.store);
+    const owner = normalize(command.owner);
+    if (!requestId.startsWith('normalchat:') || command.evidenceType !== 'chat-report'
+      || command.receiptStatusOnly !== true || Object.hasOwn(command, 'verifiedBoxPurchase')
+      || !store || !title || !owner || !date(command.reportedDate)
+      || (command.receivedDate && !date(command.receivedDate)) || (command.resultDate && !date(command.resultDate))) {
+      throw Object.assign(new TypeError('delivery status needs a confirmed Chat report'), { reasonCode: 'invalid-command' });
+    }
+    return { businessEventKey: 'lottery:delivery-status:v1:' + sha256(JSON.stringify([
+      store, title, owner, command.resultDate || '', command.receivedDate || '', command.reportedDate
+    ])) };
+  }
   if (kind === 'receipt' && Object.hasOwn(command, 'verifiedBoxPurchase')) {
     const orderId = command.verifiedBoxPurchase?.orderId;
     const store = String(command.store || '').normalize('NFKC').toLocaleLowerCase('ja').replace(/[\s\u3000]/g, '');

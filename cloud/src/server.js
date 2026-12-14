@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { createLotteryBusinessEventKey } from './business-event-identity.js';
 import { createCommandBatchWorker } from './command-batch-worker.js';
-import { allowsQueuedStockReceipt } from './command-worker.js';
+import { matchesChatIntakeBinding } from './command-worker.js';
 import { createGoogleSchedulerAuthorizer } from './google-scheduler-authorizer.js';
 import { createGoogleSheetsIntakeProcessor, parseGoogleSheetsIntakeRow } from './google-sheets-intake.js';
 import { createGoogleSheetsIntakeStatusProcessor } from './google-sheets-intake-status.js';
@@ -21,7 +21,7 @@ import {
   createFirestoreStore
 } from './firestore-store.js';
 import { parseSchedulerScheduleTime } from './scheduled-runtime.js';
-import { AggregateSaleNeedsReview, VerifiedStockReceiptNeedsReview, applyChatCommand } from './v2-command.js';
+import { AggregateSaleNeedsReview, DeliveryStatusNeedsReview, VerifiedStockReceiptNeedsReview, applyChatCommand } from './v2-command.js';
 
 const MAX_BODY_BYTES = 1_100_000;
 
@@ -399,8 +399,9 @@ export function createServer({
         if (!commandsEnabled || !commandQueue) {
           return send(response, 423, { ok: false, error: 'command queue is disabled' }, allowedOrigin);
         }
-        if (body.command?.type === 'lottery-receipt' && Object.hasOwn(body.command, 'verifiedBoxPurchase')) {
-          return send(response, 422, { ok: false, error: 'verified stock receipts require the configured Sheets intake' }, allowedOrigin);
+        if (body.command?.type === 'lottery-receipt'
+          && (Object.hasOwn(body.command, 'verifiedBoxPurchase') || Object.hasOwn(body.command, 'receiptStatusOnly'))) {
+          return send(response, 422, { ok: false, error: 'verified receipts require the configured Sheets intake' }, allowedOrigin);
         }
         let businessEventKey = body.businessEventKey;
         if (body.businessEventIdentity !== undefined) {
@@ -503,7 +504,9 @@ export async function start() {
   if (stockReceiptEnabled && (!commandWorkerEnabled || !sheetsIntakeEnabled || !spreadsheetId || canaryPlan)) {
     throw new Error('verified stock receipts require the normal Sheets intake and command worker outside canary mode');
   }
-  const stockReceiptSheetHash = stockReceiptEnabled ? createHash('sha256').update(spreadsheetId).digest('hex') : undefined;
+  const statusReceiptSheetHash = sheetsIntakeEnabled && spreadsheetId && !canaryPlan
+    ? createHash('sha256').update(spreadsheetId).digest('hex') : undefined;
+  const stockReceiptSheetHash = stockReceiptEnabled ? statusReceiptSheetHash : undefined;
   const scheduledWorkerEnabled = commandWorkerEnabled || sheetsIntakeEnabled;
   if (scheduledWorkerEnabled && (!schedulerAudience.startsWith('https://') || !schedulerServiceAccountEmail)) {
     throw new Error('scheduled workers require TV2_SCHEDULER_AUDIENCE and TV2_SCHEDULER_SERVICE_ACCOUNT_EMAIL');
@@ -517,7 +520,7 @@ export async function start() {
     : null;
   const workerAuthorize = commandWorkerEnabled ? scheduledWorkerAuthorize : null;
   const commandWorker = commandWorkerEnabled
-    ? createCommandBatchWorker({ queue: commandQueue, store, stockReceiptSheetHash })
+    ? createCommandBatchWorker({ queue: commandQueue, store, stockReceiptSheetHash, statusReceiptSheetHash })
     : null;
   let sheetsIntakeWorker = null;
   let sheetsIntakeDiagnostics = null;
@@ -627,10 +630,10 @@ export async function start() {
           continue;
         }
         try {
+          const source = { spreadsheetIdHash: currentSpreadsheetHash, rowNumber: row.rowNumber, state: 'queued' };
           const plan = applyChatCommand(virtualState, parsed.command, {
-            allowStockReceipt: allowsQueuedStockReceipt(parsed.requestId, {
-              spreadsheetIdHash: currentSpreadsheetHash, rowNumber: row.rowNumber, state: 'queued'
-            }, stockReceiptSheetHash)
+            allowStockReceipt: matchesChatIntakeBinding(parsed.requestId, source, stockReceiptSheetHash),
+            allowStatusReceipt: matchesChatIntakeBinding(parsed.requestId, source, statusReceiptSheetHash)
           });
           previews.push({
             rowNumber: row.rowNumber,
@@ -641,6 +644,7 @@ export async function start() {
         } catch (error) {
           const message = String(error?.message || '');
           const reasonCode = error instanceof AggregateSaleNeedsReview ? 'aggregate-sale-match'
+            : error instanceof DeliveryStatusNeedsReview ? 'delivery-status-review'
             : error instanceof VerifiedStockReceiptNeedsReview ? 'stock-receipt-review'
             : /ambiguous/i.test(message) ? 'ambiguous-target'
             : /not found/i.test(message) ? 'target-not-found'
