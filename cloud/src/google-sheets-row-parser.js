@@ -75,6 +75,17 @@ function confirmedChatLotteryLifecycleFingerprint(command, requestId, kind, sha2
 
 function parseIdentity(value, command, requestId, sha256) {
   const kind = EVENT_KINDS.get(String(command.type || ''));
+  if (kind === 'receipt' && Object.hasOwn(command, 'verifiedBoxPurchase')) {
+    const orderId = command.verifiedBoxPurchase?.orderId;
+    const store = String(command.store || '').normalize('NFKC').toLocaleLowerCase('ja').replace(/[\s\u3000]/g, '');
+    if (!requestId.startsWith('normalchat:') || typeof orderId !== 'string'
+      || !/^[A-Za-z0-9._:-]{1,120}$/.test(orderId) || !store || store.length > 120) {
+      throw Object.assign(new TypeError('stock receipt needs a confirmed Chat order'), { reasonCode: 'invalid-command' });
+    }
+    // Do not collide with an earlier receipt-only event for this lottery.
+    // Ignore a supplied identity here: an order has exactly one stock key.
+    return { businessEventKey: 'lottery:stock-receipt:v1:' + sha256(JSON.stringify([store, orderId])) };
+  }
   if (value === null) {
     if (kind === 'application') {
       const fingerprint = confirmedChatLotteryFingerprint(command, requestId, sha256);

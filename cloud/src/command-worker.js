@@ -1,7 +1,16 @@
-import { AggregateSaleNeedsReview, applyChatCommand } from './v2-command.js';
+import { AggregateSaleNeedsReview, VerifiedStockReceiptNeedsReview, applyChatCommand } from './v2-command.js';
+
+/** Trust the sheet/row binding from the durable queue, never from the command payload. */
+export function allowsQueuedStockReceipt(requestId, intakeReceipt, stockReceiptSheetHash) {
+  return typeof stockReceiptSheetHash === 'string' && /^[a-f0-9]{64}$/.test(stockReceiptSheetHash)
+    && typeof requestId === 'string' && requestId.startsWith('normalchat:')
+    && intakeReceipt?.spreadsheetIdHash === stockReceiptSheetHash
+    && intakeReceipt?.state === 'queued'
+    && Number.isSafeInteger(intakeReceipt.rowNumber) && intakeReceipt.rowNumber >= 2 && intakeReceipt.rowNumber <= 100_001;
+}
 
 /** Claim one durable request, apply a pure V2 transition, persist with CAS, then settle the lease. */
-export async function processQueuedCommand({ queue, store, requestId, clock = () => Date.now(), leaseMs = 120_000, maxAttempts = 3 } = {}) {
+export async function processQueuedCommand({ queue, store, requestId, clock = () => Date.now(), leaseMs = 120_000, maxAttempts = 3, stockReceiptSheetHash } = {}) {
   if (!queue || typeof queue.claim !== 'function' || typeof queue.finish !== 'function') throw new TypeError('a durable command queue is required');
   if (!store || typeof store.read !== 'function' || typeof store.save !== 'function') throw new TypeError('a V2 snapshot store is required');
   const claim = await queue.claim(requestId, { now: clock(), leaseMs, maxAttempts });
@@ -18,7 +27,9 @@ export async function processQueuedCommand({ queue, store, requestId, clock = ()
       outcome = 'pending';
       resultCode = 'canonical-not-initialized';
     } else {
-      const planned = applyChatCommand(current.payload, claim.command, { now: clock() });
+      const planned = applyChatCommand(current.payload, claim.command, {
+        now: clock(), allowStockReceipt: allowsQueuedStockReceipt(requestId, claim.intakeReceipt, stockReceiptSheetHash)
+      });
       if (planned.duplicate) {
         outcome = 'done';
         resultCode = 'duplicate-already-applied';
@@ -41,6 +52,9 @@ export async function processQueuedCommand({ queue, store, requestId, clock = ()
     if (error instanceof AggregateSaleNeedsReview) {
       outcome = 'review';
       resultCode = 'aggregate-sale-match';
+    } else if (error instanceof VerifiedStockReceiptNeedsReview) {
+      outcome = 'review';
+      resultCode = 'stock-receipt-review';
     } else if (error instanceof TypeError) {
       outcome = 'review';
       resultCode = 'command-invalid';

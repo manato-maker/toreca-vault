@@ -238,6 +238,7 @@ test('queue receipt finalization compares the source and settled outcome transac
     intakeReceipt: source, now: 10
   });
   const claimed = await queue.claim(requestId, { now: 20 });
+  assert.deepEqual(claimed.intakeReceipt, { ...source, state: 'queued', updatedAtMs: 10 });
   const prior = { status: 'done', resultCode: 'v2-applied', updatedAtMs: 30 };
   await queue.finish(requestId, claimed.claimToken, { outcome: 'done', resultCode: 'v2-applied', now: 31 });
   const check = (expectedReceipt, expectedResult) => queue.setIntakeReceiptStatus(requestId, {

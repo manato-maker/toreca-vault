@@ -653,8 +653,9 @@ function applyLotteryResult(state, command, requestId, mutationId, now) {
   return { state: next, duplicate: false, mutationId, lotteryIds: [item.id] };
 }
 
-// Only the isolated Sheets host opts into stock receipts. A receipt message
-// by itself is not payment evidence, and the existing receipt path stays stock-neutral.
+export class VerifiedStockReceiptNeedsReview extends Error {}
+
+// A receipt message alone is not payment evidence; the stock path is opt-in.
 function applyVerifiedBoxReceipt(state, command, requestId, mutationId, now) {
   const proof = command.verifiedBoxPurchase;
   if (!proof || typeof proof !== 'object' || Array.isArray(proof)) throw new TypeError('verified box purchase is required');
@@ -686,11 +687,11 @@ function applyVerifiedBoxReceipt(state, command, requestId, mutationId, now) {
     || (target.quantity != null && Number(target.quantity) !== quantity)
     || !['当選', '購入済'].includes(target.status)
     || (target.receivedDate && target.receivedDate !== receivedDate)) {
-    throw new Error('verified order does not match one winning application');
+    throw new VerifiedStockReceiptNeedsReview('verified order does not match one winning application');
   }
   if (state.lotteries.some(row => row !== target && norm(row.store) === norm(store)
       && [row.orderNumber, row.receiptOrderId].includes(orderId))) {
-    throw new Error('order is linked to multiple lottery records');
+    throw new VerifiedStockReceiptNeedsReview('order is linked to multiple lottery records');
   }
 
   // An older unlinked purchase cannot be proved distinct just because it was
@@ -702,7 +703,7 @@ function applyVerifiedBoxReceipt(state, command, requestId, mutationId, now) {
     || (!row.sourceLotteryId && (!row.orderNumber || !row.store)
       && sameProduct(row) && (!row.store || norm(row.store) === norm(store)));
   if (state.transactions.some(row => row.type === 'purchase' && potential(row))
-      || state.inventoryLots.some(potential)) throw new Error('existing purchase or stock requires reconciliation');
+      || state.inventoryLots.some(potential)) throw new VerifiedStockReceiptNeedsReview('existing purchase or stock requires reconciliation');
 
   const applied = applyPurchase(state, { product, category:'BOX', condition:condition === 'シュリンクあり' ? 'あり' : condition, quantity, unitCost, date:purchaseDate, store }, requestId, mutationId);
   const next = applied.state;
@@ -769,7 +770,7 @@ export function applyChatCommand(currentState, command, { now = Date.now(), allo
   if (!command || typeof command !== 'object' || Array.isArray(command)) throw new TypeError('command must be an object');
   const { requestId, type, mutationId } = requestParts(command);
   if (type === 'lottery-receipt' && Object.hasOwn(command, 'verifiedBoxPurchase') && !allowStockReceipt) {
-    throw new Error('verified stock receipt is not enabled on this host');
+    throw new VerifiedStockReceiptNeedsReview('verified stock receipt is not enabled on this host');
   }
   if (priorMutation(currentState, mutationId)) return { state: clone(currentState), duplicate: true, mutationId };
   switch (type) {

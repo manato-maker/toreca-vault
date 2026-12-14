@@ -192,7 +192,10 @@ export function createFirestoreCommandQueue(db, collectionPath = 'torecaVaultV2/
           leaseExpiresAtMs: now + leaseMs,
           updatedAtMs: now
         });
-        return { status: 'claimed', claimed: true, claimToken, attempts: attempts + 1, command: clone(current.command) };
+        return {
+          status: 'claimed', claimed: true, claimToken, attempts: attempts + 1, command: clone(current.command),
+          ...(current.intakeReceipt ? { intakeReceipt: clone(current.intakeReceipt) } : {})
+        };
       });
     },
 

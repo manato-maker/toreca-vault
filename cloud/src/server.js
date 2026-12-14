@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { createLotteryBusinessEventKey } from './business-event-identity.js';
 import { createCommandBatchWorker } from './command-batch-worker.js';
+import { allowsQueuedStockReceipt } from './command-worker.js';
 import { createGoogleSchedulerAuthorizer } from './google-scheduler-authorizer.js';
 import { createGoogleSheetsIntakeProcessor, parseGoogleSheetsIntakeRow } from './google-sheets-intake.js';
 import { createGoogleSheetsIntakeStatusProcessor } from './google-sheets-intake-status.js';
@@ -20,7 +21,7 @@ import {
   createFirestoreStore
 } from './firestore-store.js';
 import { parseSchedulerScheduleTime } from './scheduled-runtime.js';
-import { AggregateSaleNeedsReview, applyChatCommand } from './v2-command.js';
+import { AggregateSaleNeedsReview, VerifiedStockReceiptNeedsReview, applyChatCommand } from './v2-command.js';
 
 const MAX_BODY_BYTES = 1_100_000;
 
@@ -398,6 +399,9 @@ export function createServer({
         if (!commandsEnabled || !commandQueue) {
           return send(response, 423, { ok: false, error: 'command queue is disabled' }, allowedOrigin);
         }
+        if (body.command?.type === 'lottery-receipt' && Object.hasOwn(body.command, 'verifiedBoxPurchase')) {
+          return send(response, 422, { ok: false, error: 'verified stock receipts require the configured Sheets intake' }, allowedOrigin);
+        }
         let businessEventKey = body.businessEventKey;
         if (body.businessEventIdentity !== undefined) {
           if (businessEventKey !== undefined) {
@@ -494,6 +498,12 @@ export async function start() {
   if (canaryPlan && (!writesEnabled || !commandsEnabled || !sheetsIntakeEnabled)) {
     throw new Error('intake canary requires explicit staging write, queue and intake flags');
   }
+  const stockReceiptEnabled = process.env.TV2_ENABLE_VERIFIED_STOCK_RECEIPTS === 'true';
+  const spreadsheetId = process.env.TV2_NEW_APP_INTAKE_SPREADSHEET_ID || '';
+  if (stockReceiptEnabled && (!commandWorkerEnabled || !sheetsIntakeEnabled || !spreadsheetId || canaryPlan)) {
+    throw new Error('verified stock receipts require the normal Sheets intake and command worker outside canary mode');
+  }
+  const stockReceiptSheetHash = stockReceiptEnabled ? createHash('sha256').update(spreadsheetId).digest('hex') : undefined;
   const scheduledWorkerEnabled = commandWorkerEnabled || sheetsIntakeEnabled;
   if (scheduledWorkerEnabled && (!schedulerAudience.startsWith('https://') || !schedulerServiceAccountEmail)) {
     throw new Error('scheduled workers require TV2_SCHEDULER_AUDIENCE and TV2_SCHEDULER_SERVICE_ACCOUNT_EMAIL');
@@ -507,12 +517,11 @@ export async function start() {
     : null;
   const workerAuthorize = commandWorkerEnabled ? scheduledWorkerAuthorize : null;
   const commandWorker = commandWorkerEnabled
-    ? createCommandBatchWorker({ queue: commandQueue, store })
+    ? createCommandBatchWorker({ queue: commandQueue, store, stockReceiptSheetHash })
     : null;
   let sheetsIntakeWorker = null;
   let sheetsIntakeDiagnostics = null;
   if (sheetsIntakeEnabled) {
-    const spreadsheetId = process.env.TV2_NEW_APP_INTAKE_SPREADSHEET_ID || '';
     if (!spreadsheetId) throw new Error('TV2_NEW_APP_INTAKE_SPREADSHEET_ID is required when Sheets intake is enabled');
     const { GoogleAuth } = await import('google-auth-library');
     const googleAuth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
@@ -618,7 +627,11 @@ export async function start() {
           continue;
         }
         try {
-          const plan = applyChatCommand(virtualState, parsed.command);
+          const plan = applyChatCommand(virtualState, parsed.command, {
+            allowStockReceipt: allowsQueuedStockReceipt(parsed.requestId, {
+              spreadsheetIdHash: currentSpreadsheetHash, rowNumber: row.rowNumber, state: 'queued'
+            }, stockReceiptSheetHash)
+          });
           previews.push({
             rowNumber: row.rowNumber,
             outcome: plan.duplicate ? 'canonical-duplicate' : 'would-apply',
@@ -628,6 +641,7 @@ export async function start() {
         } catch (error) {
           const message = String(error?.message || '');
           const reasonCode = error instanceof AggregateSaleNeedsReview ? 'aggregate-sale-match'
+            : error instanceof VerifiedStockReceiptNeedsReview ? 'stock-receipt-review'
             : /ambiguous/i.test(message) ? 'ambiguous-target'
             : /not found/i.test(message) ? 'target-not-found'
             : /insufficient inventory/i.test(message) ? 'insufficient-inventory'

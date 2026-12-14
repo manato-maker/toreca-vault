@@ -5,6 +5,7 @@ import { emptyV2 } from '../../v2/core.js';
 import { createGoogleSheetsIntakeProcessor, createScopedGoogleSheetsIntakeProcessor, fingerprintNewIntakeRow } from '../src/google-sheets-intake.js';
 import { createGoogleSheetsIntakeStatusProcessor } from '../src/google-sheets-intake-status.js';
 import { processQueuedCommand } from '../src/command-worker.js';
+import { createCommandBatchWorker } from '../src/command-batch-worker.js';
 import { createServer } from '../src/server.js';
 import { createStagingIntakeCanary, validateStagingIntakeCanaryConfig } from '../src/staging-intake-canary.js';
 import { createDashboardServer } from '../src/dashboard-server.js';
@@ -15,9 +16,9 @@ const digest = (value) => createHash('sha256').update(value).digest('hex');
 // Contract-level integration without Google credentials, traffic or real stock.
 // The fixture deliberately models one append-only Intake row, create-once queue,
 // CAS canonical state and final receipt reconciliation as separate stages.
-function harness(commands) {
+function harness(commands, initial = emptyV2()) {
   let nextRow = 2;
-  let canonical = { payload: emptyV2(), revision: 0, lastMutationId: '' };
+  let canonical = { payload: structuredClone(initial), revision: initial.revision, lastMutationId: '' };
   const rows = commands.map((command, index) => ({
     rowNumber: index + 2,
     values: [command.requestId, JSON.stringify(command), '', 'new']
@@ -69,6 +70,9 @@ function harness(commands) {
       if (businessEventKey) eventKeys.set(businessEventKey, requestId);
       return { accepted: true, duplicate: false, status: 'pending' };
     },
+    async listPending({limit}) {
+      return [...work.values()].filter(item => item.status === 'pending').slice(0, limit);
+    },
     async claim(requestId) {
       const item = work.get(requestId);
       if (!item || item.status !== 'pending') return { claimed: false, status: item?.status || 'missing' };
@@ -76,7 +80,7 @@ function harness(commands) {
       item.leaseToken = 'lease-' + ++leaseNumber;
       return {
         claimed: true, status: 'claimed', claimToken: item.leaseToken,
-        command: structuredClone(item.command)
+        command: structuredClone(item.command), intakeReceipt: structuredClone(item.intakeReceipt)
       };
     },
     async finish(requestId, token, { outcome, resultCode }) {
@@ -351,4 +355,88 @@ test('the staged canary declines an ambiguous pre-existing purchase with another
   await assert.rejects(run(), /ambiguous purchase/);
   assert.equal(h.rows[1].values[3], 'new');
   assert.equal(h.readState().revision, 1);
+});
+
+function paidReceiptFixture() {
+  const state = emptyV2();
+  const resultDate = '2026-11-01';
+  const store = 'Example Shop';
+  const product = 'Verified Example BOX';
+  state.lotteries.push({id:'example-win', title:product, store, owner:'家族分', status:'当選',
+    resultDate, orderNumber:'FIXTURE-123', category:'BOX', quantity:1});
+  const basic = {requestId:'normalchat:example-delivery',type:'lottery-receipt',
+    product, store, owner:'家族分', resultDate, receivedDate:'2026-11-03'};
+  const paid = {...basic, requestId:'normalchat:example-stock', verifiedBoxPurchase:{
+    lotteryId:'example-win', orderId:'FIXTURE-123', purchaseDate:'2026-11-02',
+    condition:'シュリンクなし', unitCost:7200, quantity:1
+  }};
+  return {state, basic, paid};
+}
+
+test('authorized paid delivery follows the regular worker and appears once in /app after an earlier receipt-only report', async (t) => {
+  const {state, basic, paid} = paidReceiptFixture();
+  const retryAsNewId = {...paid, requestId:'normalchat:example-stock-retry'};
+  const h = harness([basic, paid, retryAsNewId], state);
+  const drain = createCommandBatchWorker({queue:h.queue, store:h.store,
+    clock:() => 250, stockReceiptSheetHash:digest(SPREADSHEET_ID)});
+  assert.deepEqual(await h.intake(), {seen:3, enqueued:2, duplicate:1, review:0, skipped:0});
+  const scheduledAt = new Date('2026-11-03T00:00:00Z');
+  assert.equal((await drain({scheduledAt})).done, 2);
+  assert.equal((await drain({scheduledAt})).processedCount, 0);
+  assert.equal((await h.reconcile()).finalized, 2);
+  assert.deepEqual(h.rows.map(row => row.values[3]), ['v2-applied','v2-applied','duplicate']);
+  const next = h.readState().payload;
+  assert.equal(next.revision, 2);
+  assert.equal(next.lotteries[0].receiptStatus, '受取済み');
+  assert.equal(next.transactions.length, 1);
+  assert.equal(next.inventoryLots.length, 1);
+  assert.equal(next.inventoryLots[0].sourceTransactionId, next.transactions[0].id);
+  assert.equal(next.inventoryLots[0].acquiredAt, '2026-11-03');
+  assert.equal(next.transactions[0].total, 7200);
+
+  const dashboard = createDashboardServer({store:h.store, verifyIap:async () => true});
+  await new Promise(resolve => dashboard.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => dashboard.close(resolve)));
+  const response = await fetch('http://127.0.0.1:' + dashboard.address().port + '/app?type=purchase', {
+    headers:{'x-goog-iap-jwt-assertion':'synthetic-test-assertion'}
+  });
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.equal([...html.matchAll(/class="stock-name">Verified Example BOX</g)].length, 1);
+  assert.equal([...html.matchAll(/class="history-row"><div><b>Verified Example BOX</g)].length, 1);
+});
+
+test('the host default, wrong intake sheet, or unmatched order cannot write stock', async () => {
+  const {state, paid} = paidReceiptFixture();
+  for (const [stockReceiptSheetHash, command] of [
+    [undefined, paid],
+    [digest('different-fixture-sheet'), paid],
+    [digest(SPREADSHEET_ID), {...paid, verifiedBoxPurchase:{...paid.verifiedBoxPurchase, orderId:'WRONG-ORDER'}}]
+  ]) {
+    const h = harness([command], state);
+    const drain = createCommandBatchWorker({queue:h.queue, store:h.store, clock:() => 250, stockReceiptSheetHash});
+    assert.equal((await h.intake()).enqueued, 1);
+    assert.equal((await drain({scheduledAt:new Date('2026-11-03T00:00:00Z')})).review, 1);
+    assert.equal((await h.reconcile()).finalized, 1);
+    assert.deepEqual(h.rows[0].values.slice(3,5), ['review','stock-receipt-review']);
+    assert.deepEqual(h.readState().payload,state);
+  }
+});
+
+test('a direct queue request cannot submit a paid stock receipt as Sheets intake', async (t) => {
+  const {state, paid} = paidReceiptFixture();
+  const token = 'example-only-token-long-enough-for-test';
+  const h = harness([], state);
+  const server = createServer({
+    apiToken:token, store:h.store, commandsEnabled:true, writesEnabled:true,
+    commandQueue:{async enqueue() { assert.fail('direct verified receipt must not be queued'); }}
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/v2/commands', {
+    method:'POST', headers:{authorization:'Bearer ' + token,'content-type':'application/json'},
+    body:JSON.stringify({requestId:paid.requestId, command:paid})
+  });
+  assert.equal(response.status,422);
+  assert.deepEqual(h.readState().payload,state);
 });
