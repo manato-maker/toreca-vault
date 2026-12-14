@@ -33,3 +33,34 @@ jobs:
       - run: npm ci --prefix cloud
       - run: npm install --global firebase-tools@15.34.2
       - run: firebase emulators:exec --only firestore --project demo-toreca-vault --config cloud/firebase.json "npm run test:firestore-emulator --prefix cloud"
+  dashboard-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the exact dashboard release context
+        run: |
+          set -euo pipefail
+          context=$(mktemp -d)
+          trap 'rm -rf -- "$context"' EXIT
+          git archive HEAD cloud/Dockerfile.dashboard cloud/package.json cloud/package-lock.json cloud/src v2/core.js | tar -xf - -C "$context"
+          cp "$context/cloud/Dockerfile.dashboard" "$context/Dockerfile"
+          docker build --tag toreca-dashboard-ci "$context"
+      - name: Boot the dashboard and confirm a private response
+        run: |
+          set -euo pipefail
+          id=$(docker run --detach --publish 127.0.0.1::8080 \
+            --env GOOGLE_CLOUD_PROJECT=fixture-project --env TV2_STAGING_PROJECT_ID=fixture-project \
+            --env TV2_FIRESTORE_DOCUMENT=torecaVaultStaging/canonical \
+            --env TV2_DASHBOARD_IAP_AUDIENCE=/projects/123456/locations/asia-northeast1/services/toreca-vault-ui-staging \
+            --env TV2_DASHBOARD_ALLOWED_EMAILS=fixture@example.invalid toreca-dashboard-ci)
+          trap 'docker rm -f "$id" >/dev/null' EXIT
+          addr=$(docker port "$id" 8080/tcp)
+          for attempt in $(seq 1 25); do
+            status=$(curl --silent --max-time 1 --output /dev/null --write-out '%{http_code}' "http://$addr/app" || true)
+            if [[ "$status" == 401 ]]; then exit 0; fi
+            if [[ "$(docker inspect --format '{{.State.Running}}' "$id")" != true ]]; then break; fi
+            sleep 1
+          done
+          docker logs "$id"
+          exit 1

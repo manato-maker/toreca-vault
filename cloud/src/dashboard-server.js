@@ -50,27 +50,59 @@ export function createDashboardServer({ store, verifyIap, now = () => new Date()
   });
 }
 
+class DashboardStartupError extends Error {
+  constructor(code) {
+    super(code);
+    this.name = 'DashboardStartupError';
+  }
+}
+
 export async function startDashboard() {
   // This service is deliberately distinct from the API/worker Cloud Run
   // service, so enabling IAP won't interrupt Scheduler OIDC invocations.
   const projectId = process.env.GOOGLE_CLOUD_PROJECT || '';
   const documentPath = process.env.TV2_FIRESTORE_DOCUMENT || '';
-  if (!process.env.TV2_STAGING_PROJECT_ID || projectId !== process.env.TV2_STAGING_PROJECT_ID
+  if (!projectId || !process.env.TV2_STAGING_PROJECT_ID || projectId !== process.env.TV2_STAGING_PROJECT_ID
     || documentPath !== 'torecaVaultStaging/canonical') {
-    throw new Error('dashboard only supports the isolated staging canonical document');
+    throw new DashboardStartupError('staging-binding');
   }
-  const { Firestore } = await import('@google-cloud/firestore');
-  const firestore = new Firestore({ projectId });
-  const store = createFirestoreStore(firestore, documentPath);
-  const verifyIap = createIapVerifier({
-    audience: process.env.TV2_DASHBOARD_IAP_AUDIENCE,
-    allowedEmails: process.env.TV2_DASHBOARD_ALLOWED_EMAILS
-  });
+  let verifyIap;
+  try {
+    verifyIap = createIapVerifier({
+      audience: process.env.TV2_DASHBOARD_IAP_AUDIENCE,
+      allowedEmails: process.env.TV2_DASHBOARD_ALLOWED_EMAILS
+    });
+  } catch {
+    throw new DashboardStartupError('iap-configuration');
+  }
+
+  let store;
+  try {
+    const { Firestore } = await import('@google-cloud/firestore');
+    store = createFirestoreStore(new Firestore({ projectId }), documentPath);
+  } catch {
+    throw new DashboardStartupError('firestore-initialization');
+  }
+  const port = Number(process.env.PORT || 8080);
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
+    throw new DashboardStartupError('invalid-port');
+  }
   const server = createDashboardServer({ store, verifyIap, handoverDocId: process.env.TV2_HANDOVER_DOC_ID || '' });
-  const port = Number(process.env.PORT) || 8080;
-  server.listen(port, '0.0.0.0', () => console.log('Toreca Vault staging dashboard listening'));
+  await new Promise((resolve, reject) => {
+    const onError = () => reject(new DashboardStartupError('port-listen'));
+    server.once('error', onError);
+    server.listen(port, '0.0.0.0', () => {
+      server.off('error', onError);
+      resolve();
+    });
+  });
+  console.log('Toreca Vault staging dashboard listening');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  startDashboard().catch(() => { console.error('Dashboard startup failed: configuration or Firestore unavailable'); process.exitCode = 1; });
+  startDashboard().catch(error => {
+    const code = error instanceof DashboardStartupError ? error.message : 'unknown';
+    console.error('Dashboard startup failed: ' + code);
+    process.exitCode = 1;
+  });
 }
