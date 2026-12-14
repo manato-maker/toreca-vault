@@ -480,8 +480,9 @@ test('confirmed household delivery with no receipt or result date updates the ap
     assert.equal(r.status,200); return r.text();
   };
   const beforeDateKnown = await get('2026-11-01');
-  assert.match(beforeDateKnown,/event-owner">家族分<\/small><small class="event-status">受取済み（日付未確認）/);
-  assert.match(beforeDateKnown,/event-owner">本人分<\/small><small class="event-status">当選</);
+  assert.match(beforeDateKnown,/event-status">受取済み（日付未確認）/);
+  assert.match(beforeDateKnown,/event-status">当選</);
+  assert.doesNotMatch(beforeDateKnown,/本人分|家族分|event-owner/);
   assert.equal([...beforeDateKnown.matchAll(/class="event-pickup">受取期限/g)].length,1);
 
   assert.equal((await drain({scheduledAt})).done,1);

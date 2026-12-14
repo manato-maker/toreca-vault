@@ -54,14 +54,11 @@ function eventsFor(lotteries) {
     if (deadline) events.push({ date:deadline, kind:'応募締切', label, store, status });
     const received = lottery.receiptStatus === '受取済み' && status !== '落選';
     const receivedDate = received ? calendarDate(lottery.receivedDate) : '';
-    const storedOwner = String(lottery.owner || '').normalize('NFKC').trim();
-    const owner = ['本人','本人分'].includes(storedOwner) ? '本人分'
-      : ['嫁分','妻分','家族分','配偶者分'].includes(storedOwner) ? '家族分' : '';
     const pickup = status === '落選' || received ? '' : calendarDate(lottery.receiveDeadline);
     const finalDate = announcements[announcements.length - 1];
     for (const day of announcements) {
       events.push({ date:day, kind:RESULT_KIND, label, store, status,
-        pickupDeadline:day === finalDate ? pickup : '', received, receivedDate, owner });
+        pickupDeadline:day === finalDate ? pickup : '', received, receivedDate });
     }
     // A known deadline is still actionable if the announcement date is absent.
     // Never invent an announcement date or put the same pickup on a second day.
@@ -252,7 +249,6 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
     return '<div class="event"><time class="event-date" datetime="' + esc(e.date) + '">' + esc(e.date.slice(5).replace('-', '/')) +
       '</time><span class="event-kind">' + esc(e.kind) + '</span><span class="event-description">' +
       esc(e.label) + '<small>' + esc(e.store || '店舗未登録') + '</small>' +
-      (e.owner ? '<small class="event-owner">' + esc(e.owner) + '</small>' : '') +
       (status ? '<small class="event-status">' + esc(status) + '</small>' : '') +
       (e.pickupDeadline ? '<small class="event-pickup">' +
         (FINAL_RESULT.has(e.status) ? '受取期限 ' : '当選時の受取期限 ') + '<time datetime="' + esc(e.pickupDeadline) + '">' +
