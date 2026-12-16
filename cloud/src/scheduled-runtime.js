@@ -23,6 +23,7 @@ export async function runScheduledTick({
   ledger,
   heartbeatStore,
   handlers,
+  jobKinds = null,
   clock = () => Date.now(),
   leaseMs = 120_000,
   maxAttempts = 3
@@ -40,13 +41,14 @@ export async function runScheduledTick({
   }
 
   const completedJobKeys = new Set();
-  const initialPlan = getDueJobs(actualTime, { scheduledAt: plannedTime });
+  const enabled = job => jobKinds === null || jobKinds.has(job.kind);
+  const initialPlan = getDueJobs(actualTime, { scheduledAt: plannedTime }).filter(enabled);
   for (const job of initialPlan) {
     if (!LEDGER_COMPLETION_JOBS.has(job.kind)) continue;
     const existing = await ledger.inspect(job.jobKey);
     if (existing?.status === 'completed') completedJobKeys.add(job.jobKey);
   }
-  const jobs = getDueJobs(actualTime, { scheduledAt: plannedTime, completedJobKeys });
+  const jobs = getDueJobs(actualTime, { scheduledAt: plannedTime, completedJobKeys }).filter(enabled);
   const results = [];
   for (const job of jobs) {
     const handler = handlers?.[job.kind];

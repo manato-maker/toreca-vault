@@ -1,3 +1,4 @@
+import { parseLivePocketLottery } from './livepocket-lottery.js';
 import { classifyLotteryMessage } from './gmail-classifier.js';
 import { resolveGmailLotteryIdentity } from './lottery-event-intake.js';
 
@@ -27,7 +28,8 @@ export function createGmailClassifierProcessor({
     }
     const fields = await provider.getMessageForClassification(messageId);
     if (!fields || typeof fields !== 'object') throw new TypeError('Gmail provider returned invalid classifier fields');
-    const classification = classify({
+    const livePocket = parseLivePocketLottery(fields);
+    const classification = livePocket?.classification ?? classify({
       subject: typeof fields.subject === 'string' ? fields.subject : '',
       text: typeof fields.text === 'string' ? fields.text : '',
       resultOnly
@@ -40,10 +42,10 @@ export function createGmailClassifierProcessor({
     await classificationStore.record(messageId, classification);
     if (classification.kind !== 'application' && classification.kind !== 'result') return classification;
     const eventKind = classification.kind === 'application' ? 'application' : 'result';
-    const identity = resolveIdentity({ kind: eventKind, subject: fields.subject, text: fields.text });
+    const identity = livePocket?.identity ?? resolveIdentity({ kind: eventKind, subject: fields.subject, text: fields.text });
     let queue = null;
     if (commandOutbox) {
-      const draft = buildCommandDraft ? await buildCommandDraft({ fields, classification, identity }) : null;
+      const draft = livePocket ? livePocket.draft : buildCommandDraft ? await buildCommandDraft({ fields, classification, identity }) : null;
       const draftIdentity = draft?.businessEventIdentity;
       const identityMatches = identity?.status === 'ready'
         && draftIdentity?.retailerKey === identity.businessEventIdentity?.retailerKey

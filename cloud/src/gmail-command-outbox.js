@@ -3,8 +3,8 @@ import { createLotteryBusinessEventKey } from './business-event-identity.js';
 
 const KIND_TO_COMMAND = new Map([['application', 'lottery'], ['result', 'lottery-result-exact'], ['receipt', 'lottery-receipt']]);
 const COMMAND_FIELDS = new Map([
-  ['application', new Set(['type', 'title', 'product', 'store', 'status', 'applicationDate', 'deadline', 'resultDate', 'receiveDeadline', 'owner', 'evidenceType'])],
-  ['result', new Set(['type', 'title', 'product', 'store', 'owner', 'status', 'resultDate', 'receiveDeadline'])],
+  ['application', new Set(['type', 'title', 'product', 'store', 'status', 'applicationDate', 'deadline', 'resultDate', 'receiveDeadline', 'owner', 'evidenceType', 'livePocketKey', 'saleStart', 'saleEnd', 'resultDateEnd', 'resultDateOpenEnded'])],
+  ['result', new Set(['type', 'title', 'product', 'store', 'owner', 'status', 'resultDate', 'receiveDeadline', 'livePocketKey', 'saleStart', 'saleEnd'])],
   ['receipt', new Set(['type', 'title', 'product', 'store', 'owner', 'receivedDate', 'date'])]
 ]);
 const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) && !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`)) && new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value;
@@ -19,6 +19,14 @@ function validCommand(kind, draft) {
   const allowedFields = COMMAND_FIELDS.get(kind);
   if (Object.keys(draft).some((field) => !allowedFields.has(field))) return false;
   if (Object.entries(draft).some(([field, value]) => typeof value !== 'string' || value.length > (field === 'title' || field === 'product' ? 200 : 120) || /[\u0000-\u001f\u007f]/.test(value))) return false;
+  const liveFields = ['saleStart', 'saleEnd', 'resultDateEnd', 'resultDateOpenEnded'];
+  if (draft.livePocketKey || liveFields.some(field => Object.hasOwn(draft, field))) {
+    if (!/^lottery:v1:[a-f0-9]{64}$/.test(draft.livePocketKey || '')) return false;
+    if (Boolean(draft.saleStart) !== Boolean(draft.saleEnd) ||
+      (draft.saleStart && (!isDate(draft.saleStart) || !isDate(draft.saleEnd) || draft.saleStart > draft.saleEnd))) return false;
+    if (draft.resultDateEnd && (!isDate(draft.resultDateEnd) || !isDate(draft.resultDate) || draft.resultDateEnd < draft.resultDate)) return false;
+    if (Object.hasOwn(draft, 'resultDateOpenEnded') && (draft.resultDateOpenEnded !== 'yes' || !isDate(draft.resultDate) || draft.resultDateEnd)) return false;
+  }
   if (!String(draft.title || draft.product || '').trim() || !String(draft.store || '').trim()) return false;
   if (draft.title && draft.product && draft.title.normalize('NFKC').trim() !== draft.product.normalize('NFKC').trim()) return false;
   if (kind === 'application') return ['応募済', '応募前'].includes(String(draft.status || '応募済'))
@@ -27,6 +35,10 @@ function validCommand(kind, draft) {
     && (!draft.receiveDeadline || isDate(draft.receiveDeadline));
   if (draft.receivedDate && draft.date && draft.receivedDate !== draft.date) return false;
   return isDate(draft.receivedDate || draft.date);
+}
+function livePocketIdentityMatches(draft, identity) {
+  if (!draft?.livePocketKey) return true;
+  return identity?.retailerKey === 'livepocket' && draft.livePocketKey === eventKey('application', identity);
 }
 function eventKey(kind, identity) {
   if (!identity || typeof identity !== 'object' || Array.isArray(identity) || Object.keys(identity).some((key) => !['retailerKey', 'applicationId'].includes(key))) return null;
@@ -58,7 +70,7 @@ export function createGmailCommandOutbox({ store, commandQueue } = {}) {
       if (!classification || !['application', 'result', 'receipt'].includes(classification.kind)) return { status: 'ignored', submitted: false };
       const requestId = `gmail:${hash.slice(0, 32)}`;
       const key = eventKey(classification.kind, businessEventIdentity);
-      if (!key || !validCommand(classification.kind, commandDraft)) {
+      if (!key || !validCommand(classification.kind, commandDraft) || !livePocketIdentityMatches(commandDraft, businessEventIdentity)) {
         const review = { messageIdHash: hash, requestId, kind: classification.kind, status: 'review', reasonCode: 'command-evidence-incomplete', createdAtMs: nowMs };
         await store.recordOnce(review);
         return { status: 'review', submitted: false, reasonCode: review.reasonCode };
@@ -85,7 +97,7 @@ export function createGmailCommandOutbox({ store, commandQueue } = {}) {
       const entry = await store.get(hash);
       if (!entry) return { status: 'missing', submitted: false };
       if (entry.status !== 'review') return { status: entry.status, submitted: entry.status === 'submitted' };
-      if (!validCommand(entry.kind, commandDraft)) return { status: 'review', submitted: false, reasonCode: 'command-evidence-incomplete' };
+      if (!validCommand(entry.kind, commandDraft) || !livePocketIdentityMatches(commandDraft, businessEventIdentity)) return { status: 'review', submitted: false, reasonCode: 'command-evidence-incomplete' };
       const key = eventKey(entry.kind, businessEventIdentity);
       if (!key) return { status: 'review', submitted: false, reasonCode: 'business-identity-incomplete' };
       const command = clone(commandDraft);

@@ -58,7 +58,11 @@ function eventsFor(lotteries) {
     const finalDate = announcements[announcements.length - 1];
     for (const day of announcements) {
       events.push({ date:day, kind:RESULT_KIND, label, store, status,
-        pickupDeadline:day === finalDate ? pickup : '', received, receivedDate });
+        pickupDeadline:day === finalDate ? pickup : '', received, receivedDate,
+        announcementEnd: status === '応募済' ? calendarDate(lottery.resultDateEnd) : '',
+        announcementOpenEnded: status === '応募済' && lottery.resultDateOpenEnded === 'yes',
+        saleStart: status !== '落選' && !received ? calendarDate(lottery.saleStart) : '',
+        saleEnd: status !== '落選' && !received ? calendarDate(lottery.saleEnd) : '' });
     }
     // A known deadline is still actionable if the announcement date is absent.
     // Never invent an announcement date or put the same pickup on a second day.
@@ -250,13 +254,22 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
       '</time><span class="event-kind">' + esc(e.kind) + '</span><span class="event-description">' +
       esc(e.label) + '<small>' + esc(e.store || '店舗未登録') + '</small>' +
       (status ? '<small class="event-status">' + esc(status) + '</small>' : '') +
+      (e.announcementEnd || e.announcementOpenEnded
+        ? '<small>発表期間 ' + esc(e.date.slice(5).replace('-', '/')) + '〜' +
+          (e.announcementEnd ? esc(e.announcementEnd.slice(5).replace('-', '/')) : '（終了日未定）') + '</small>' : '') +
+      (e.saleStart && e.saleEnd ? '<small>' + (e.status === '当選' ? '販売期間 ' : '当選時の販売期間 ') +
+        esc(e.saleStart.slice(5).replace('-', '/')) + (e.saleStart !== e.saleEnd ? '〜' + esc(e.saleEnd.slice(5).replace('-', '/')) : '') +
+        '</small>' : '') +
       (e.pickupDeadline ? '<small class="event-pickup">' +
         (FINAL_RESULT.has(e.status) ? '受取期限 ' : '当選時の受取期限 ') + '<time datetime="' + esc(e.pickupDeadline) + '">' +
         esc(e.pickupDeadline.replace(/-/g, '/')) + '</time></small>' : '') + '</span></div>';
   };
   const resultEvents = relevantEvents.filter(e => e.kind === RESULT_KIND);
   const otherEvents = relevantEvents.filter(e => e.kind !== RESULT_KIND);
-  const isUpcoming = e => e.date >= today && !FINAL_RESULT.has(e.status) && e.status !== '応募前';
+  const isUpcoming = e => (e.date >= today || e.announcementEnd >= today || e.announcementOpenEnded) && !FINAL_RESULT.has(e.status) && e.status !== '応募前';
+  const unscheduled = selected ? [] : lotteries.filter(lottery => lottery.source === 'livepocket' &&
+    lottery.status === '応募済' && !calendarDate(lottery.resultDate) &&
+    (String(lottery.saleStart || lottery.applicationDate || '').startsWith(month + '-')));
   const upcoming = resultEvents.filter(isUpcoming);
   const laterCheck = resultEvents.filter(e => !isUpcoming(e));
   const eventGroup = (label, group) => group.length
@@ -268,6 +281,10 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
     '<h3>抽選結果の発表日</h3>' +
     (resultEvents.length ? eventGroup('これから発表', upcoming) + eventGroup('結果確認・過去の発表', laterCheck)
       : '<p class="empty">発表日が登録された抽選はありません。</p>') +
+    (unscheduled.length ? '<h4 class="event-group">発表日未定</h4>' + unscheduled.map(lottery =>
+      '<p class="event-description">' + esc(lottery.title) + '<small>' + esc(lottery.store) + '</small>' +
+      (calendarDate(lottery.saleStart) ? '<small>当選時の販売開始 ' + esc(lottery.saleStart.replace(/-/g, '/')) + '</small>' : '') + '</p>'
+    ).join('') : '') +
     '<h3 class="other-events">応募締切・発表日未登録の受取期限</h3>' +
     (otherEvents.length ? otherEvents.map(renderEvent).join('') : '<p class="empty">登録された締切・期限はありません。</p>') +
     '</div></section>';

@@ -20,6 +20,7 @@ import {
   RevisionConflict,
   createFirestoreStore
 } from './firestore-store.js';
+import { createLivePocketGmailTick } from './livepocket-gmail-runtime.js';
 import { parseSchedulerScheduleTime } from './scheduled-runtime.js';
 import { AggregateSaleNeedsReview, DeliveryStatusNeedsReview, VerifiedStockReceiptNeedsReview, applyChatCommand } from './v2-command.js';
 
@@ -403,6 +404,9 @@ export function createServer({
           && (Object.hasOwn(body.command, 'verifiedBoxPurchase') || Object.hasOwn(body.command, 'receiptStatusOnly'))) {
           return send(response, 422, { ok: false, error: 'verified receipts require the configured Sheets intake' }, allowedOrigin);
         }
+        if (Object.hasOwn(body.command || {}, 'livePocketKey')) {
+          return send(response, 422, { ok: false, error: 'LivePocket events require the Gmail intake' }, allowedOrigin);
+        }
         let businessEventKey = body.businessEventKey;
         if (body.businessEventIdentity !== undefined) {
           if (businessEventKey !== undefined) {
@@ -482,7 +486,9 @@ export async function start() {
   const { createFirestoreCommandQueue } = await import('./firestore-command-queue.js');
   const commandQueue = createFirestoreCommandQueue(firestore);
   const store = createFirestoreStore(firestore, documentPath);
-  const heartbeatStore = createFirestoreSchedulerHeartbeatStore(firestore);
+  const livePocketEnabled = process.env.TV2_ENABLE_LIVEPOCKET_GMAIL === 'true';
+  const heartbeatStore = createFirestoreSchedulerHeartbeatStore(firestore,
+    livePocketEnabled ? `${documentPath}/livePocketHeartbeat/current` : undefined);
   const writesEnabled = process.env.TV2_ENABLE_WRITES === 'true';
   const commandsEnabled = process.env.TV2_ENABLE_COMMAND_QUEUE === 'true';
   const commandWorkerEnabled = process.env.TV2_ENABLE_COMMAND_WORKER === 'true';
@@ -522,6 +528,24 @@ export async function start() {
   const commandWorker = commandWorkerEnabled
     ? createCommandBatchWorker({ queue: commandQueue, store, stockReceiptSheetHash, statusReceiptSheetHash })
     : null;
+  let schedulerTick = null;
+  if (livePocketEnabled) {
+    const env = process.env;
+    if (!commandWorkerEnabled || canaryPlan || documentPath !== 'torecaVaultStaging/canonical'
+      || !env.TV2_STAGING_PROJECT_ID || env.GOOGLE_CLOUD_PROJECT !== env.TV2_STAGING_PROJECT_ID) {
+      throw new Error('LivePocket Gmail requires the staging canonical command worker outside canary mode');
+    }
+    const { TV2_GMAIL_OAUTH_CLIENT_ID: clientId, TV2_GMAIL_OAUTH_CLIENT_SECRET: clientSecret,
+      TV2_GMAIL_OAUTH_REFRESH_TOKEN: refreshToken } = env;
+    if (!clientId || !clientSecret || !refreshToken) throw new Error('LivePocket Gmail requires existing read-only OAuth credentials');
+    const { OAuth2Client } = await import('google-auth-library');
+    const oauth = new OAuth2Client(clientId, clientSecret);
+    oauth.setCredentials({ refresh_token: refreshToken });
+    schedulerTick = createLivePocketGmailTick({
+      db: firestore, documentPath, commandQueue, heartbeatStore,
+      getAccessToken: async () => (await oauth.getAccessToken()).token
+    });
+  }
   let sheetsIntakeWorker = null;
   let sheetsIntakeDiagnostics = null;
   if (sheetsIntakeEnabled) {
@@ -698,6 +722,8 @@ export async function start() {
     sheetsIntakeEnabled,
     sheetsIntakeDiagnostics,
     intakeCanaryOnly: Boolean(canaryPlan),
+    schedulerTick,
+    schedulerAuthorize: livePocketEnabled ? scheduledWorkerAuthorize : null,
     schedulerHealth: async () => evaluateSchedulerHealth(await heartbeatStore.read()),
     apiToken: token,
     allowedOrigins: parseOrigins(process.env.TV2_ALLOWED_ORIGINS),

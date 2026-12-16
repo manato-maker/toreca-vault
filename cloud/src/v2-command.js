@@ -463,6 +463,58 @@ function applyOpening(state, command, requestId, mutationId) {
   return { state: next, duplicate: false, mutationId, transactionIds: [id] };
 }
 
+function applyLivePocketLottery(state, command, mutationId, now) {
+  const isResult = command.type === 'lottery-result-exact';
+  const { livePocketKey, resultDate = '', resultDateEnd = '', resultDateOpenEnded = '', saleStart = '', saleEnd = '' } = command;
+  const title = String(command.title || '').trim();
+  const store = String(command.store || '').trim();
+  const applicationDate = isResult ? '' : commandDate(command, 'applicationDate');
+  if (!/^lottery:v1:[a-f0-9]{64}$/.test(livePocketKey) || !title || title.length > 200 || !store || store.length > 120
+    || !(isResult ? ['当選', '落選'].includes(command.status) && isoDate(resultDate) : command.status === '応募済')
+    || [resultDate, resultDateEnd, saleStart, saleEnd].some(value => value && !isoDate(value))
+    || Boolean(saleStart) !== Boolean(saleEnd) || saleStart > saleEnd
+    || (resultDateEnd && (!resultDate || resultDateEnd < resultDate))
+    || (resultDateOpenEnded && (resultDateOpenEnded !== 'yes' || !resultDate || resultDateEnd))
+    || (isResult && (resultDateEnd || resultDateOpenEnded))) throw new TypeError('invalid LivePocket lottery evidence');
+  const id = `livepocket-${livePocketKey.slice('lottery:v1:'.length)}`;
+  const next = clone(state);
+  const matches = next.lotteries.filter(row => row.id === id);
+  if (matches.length > 1) throw new Error('ambiguous LivePocket application');
+  let row = matches[0];
+  if (!row) {
+    // Do not create a second record when a prior hand-entered entry might be this application.
+    const legacy = next.lotteries.some(item => !String(item.id || '').startsWith('livepocket-') &&
+      norm(item.store) === norm(store) && norm(item.title || item.product) === norm(title) &&
+      (!item.resultDate || !resultDate || String(item.resultDate).slice(0, 10) === resultDate));
+    if (legacy) throw Object.assign(new Error('possible preexisting LivePocket application'), { reasonCode: 'ambiguous-target' });
+    row = { id, title, store, source: 'livepocket', status: '応募済', receiptStatus: '対象外', createdAt: new Date(now).toISOString() };
+    next.lotteries.push(row);
+  }
+  if (row.source !== 'livepocket' || norm(row.title) !== norm(title) || norm(row.store) !== norm(store)) {
+    throw Object.assign(new Error('conflicting LivePocket event details'), { reasonCode: 'ambiguous-target' });
+  }
+  if (isResult) {
+    if ((['当選', '落選'].includes(row.status) && row.status !== command.status)
+      || (command.status === '落選' && (row.status === '購入済' || row.receiptStatus === '受取済み'))) {
+      throw Object.assign(new Error('conflicting LivePocket result'), { reasonCode: 'invalid-transition' });
+    }
+    if (row.status !== '購入済' && row.receiptStatus !== '受取済み') {
+      row.status = command.status;
+      row.receiptStatus = command.status === '当選' ? '未受取' : '対象外';
+    }
+    row.resultDate = resultDate;
+    delete row.resultDateEnd;
+    delete row.resultDateOpenEnded;
+  } else {
+    row.applicationDate = applicationDate;
+    if (row.status === '応募済') Object.assign(row, { resultDate, resultDateEnd, resultDateOpenEnded });
+  }
+  if (saleStart) Object.assign(row, { saleStart, saleEnd });
+  row.updatedAt = new Date(now).toISOString();
+  finishMutation(next, mutationId, []);
+  return { state: next, duplicate: false, mutationId, lotteryIds: [id] };
+}
+
 function applyLottery(state, command, requestId, mutationId, now) {
   const title = String(command.title || command.product || '').trim();
   const store = String(command.store || '').trim();
@@ -833,6 +885,9 @@ export function applyChatCommand(currentState, command, { now = Date.now(), allo
     return applyDeliveryStatus(currentState, command, requestId, mutationId, now);
   }
   if (priorMutation(currentState, mutationId)) return { state: clone(currentState), duplicate: true, mutationId };
+  if (['lottery', 'lottery-result-exact'].includes(type) && Object.hasOwn(command, 'livePocketKey')) {
+    return applyLivePocketLottery(currentState, command, mutationId, now);
+  }
   switch (type) {
     case 'purchase': return applyPurchase(currentState, command, requestId, mutationId);
     case 'inventory-count': return applyInventoryCount(currentState, command, requestId, mutationId);

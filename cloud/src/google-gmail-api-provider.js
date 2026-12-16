@@ -87,6 +87,7 @@ export function createGoogleGmailApiProvider({
   maxRetries = 4,
   baseDelayMs = 1000,
   maxDelayMs = 30_000,
+  includeLotteryMetadata = false,
   requestTimeoutMs = 30_000
 } = {}) {
   if (typeof getAccessToken !== 'function') throw new TypeError('getAccessToken must be a function');
@@ -102,7 +103,7 @@ export function createGoogleGmailApiProvider({
       if (!validMessageId(messageId)) throw new TypeError('messageId is invalid');
       const params = new URLSearchParams({
         format: 'full',
-        fields: 'id,payload(headers(name,value),mimeType,body(data)' + nestedPartFields(7) + ')'
+        fields: (includeLotteryMetadata ? 'id,internalDate,payload' : 'id,payload') + '(headers(name,value),mimeType,body(data)' + nestedPartFields(7) + ')'
       });
       url = GMAIL_API_ROOT + '/' + encodeURIComponent(messageId) + '?' + params.toString();
     } else {
@@ -160,7 +161,13 @@ export function createGoogleGmailApiProvider({
       }
       return {
         subject: headerValue(data.payload.headers, 'subject'),
-        text: extractPlainText(data.payload)
+        text: extractPlainText(data.payload),
+        ...(includeLotteryMetadata ? {
+          from: headerValue(data.payload.headers, 'from').trim(),
+          internalDate: data.internalDate,
+          authenticated: /^mx\.google\.com\s*;/i.test(headerValue(data.payload.headers, 'authentication-results'))
+            && /(?:^|[;\s])dmarc=pass\b[^;]*\bheader\.from=livepocket\.jp(?=\s|;|$)/i.test(headerValue(data.payload.headers, 'authentication-results'))
+        } : {})
       };
     }
   };
