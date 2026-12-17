@@ -34,8 +34,23 @@ export function parseLivePocketLottery({ from = '', authenticated = false, inter
   const kind = header[1] === '抽選結果' ? 'result' : 'application';
   const classification = { kind };
   const applicationId = unique(plain, /^申込番号\s*:\s*(\d{8,16})\s*$/gm);
-  const store = unique(plain, /^会場\s*:\s*([^\n]+)$/gm).replace(/\s*\([^()]*[都道府県]\)\s*$/, '').trim();
-  const title = event.replace(/^【[^】]+】\s*/, '').replace(/^(?:ポケカ|ポケモンカード)?\s*抽選販売\s*[(「](.*)[)」]$/, '$1').trim();
+  const venue = unique(plain, /^会場\s*:\s*([^\n]+)$/gm).replace(/\s*\([^()]*[都道府県]\)\s*$/, '').trim();
+  // Nationwide ticket templates put the selected branch in the ticket,
+  // not the venue. Do not pick one if several branches were supplied.
+  let store = venue;
+  if (/\(全国各地\)$/.test(venue)) {
+    const branches = new Set();
+    for (const line of plain.split('\n')) {
+      const branch = line.trim().match(/^(?:チケット名:\s*)?【([^【】]{1,90}店)】/)?.[1]
+        || line.trim().match(/^(?:チケット名:\s*)?([^:【】]{1,90}店)\s*:\s*[¥￥]\s*\d/)?.[1];
+      if (branch) branches.add(branch);
+    }
+    const chain = venue.split(/[ (]/)[0];
+    const [branch] = branches;
+    if (branches.size === 1) store = branch.startsWith(chain) ? branch : chain + ' ' + branch;
+    else store = '';
+  }
+  const title = event.replace(/^【[^】]+】\s*/, '').replace(/^(?:ポケカ|ポケモンカード)?\s*抽選(?:販売)?\s*[(「](.*)[)」]$/, '$1').trim();
   const review = { classification, identity: { status: 'review', reasonCode: 'livepocket-evidence-incomplete' } };
   const millis = /^\d{12,14}$/.test(String(internalDate)) ? Number(internalDate) : NaN;
   if (!applicationId || header[2] !== applicationId || !title || title.length > 200 || !store || store.length > 120
@@ -76,7 +91,7 @@ export function parseLivePocketLottery({ from = '', authenticated = false, inter
         /(?:[〜~～]|以降)/.test(announced) ? { resultDateOpenEnded: 'yes' } : {}) } : {}) };
   } else {
     const loss = /落選(?:となりました|しました|のお知らせ)/.test(plain);
-    const win = /(?:ご?当選)(?:となりました|しました|いたしました|おめでとうございます)/.test(plain);
+    const win = /(?:ご?当選)(?:となりました|されました|しました|いたしました|おめでとうございます)/.test(plain);
     if (loss === win) return review;
     command = { type: 'lottery-result-exact', title, store, status: loss ? '落選' : '当選', resultDate: jstDate, livePocketKey, ...deadlines, ...sale };
   }

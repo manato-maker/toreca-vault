@@ -128,3 +128,23 @@ test('yearless and imprecise notices keep deadlines inline even with a result fi
   assert.doesNotMatch(html,/aria-label="2026\/12\/(19|22|23) 予定1件"/);
   assert.deepEqual(p.state().inventoryLots, []);
 });
+
+test('nationwide venues use the selected branch and recognize an explicit ticket win', async () => {
+  const nationwide = '架空チェーン 特設会場（全国各地）';
+  const entry = mail({ store:nationwide, announcement:'12月下旬' });
+  const win = mail({ store:nationwide, result:'当選' });
+  for (const msg of [entry,win]) {
+    msg.text = msg.text.replace('（大阪府）','').replace('当選となりました','ご当選されました');
+  }
+  entry.text += '\nチケット名：【架空チェーン中央店】商品';
+  win.text += '\n【架空チェーン中央店】商品：￥0';
+  const p = pipeline({ entry, win });
+  await p.run('win');
+  await p.run('entry');
+  assert.deepEqual(p.state().lotteries.map(l => [l.store,l.status,l.resultDate]),[['架空チェーン中央店','当選','']]);
+  assert.deepEqual(p.state().inventoryLots,[]);
+  const other = {...win,text:win.text.replace('【架空チェーン中央店】商品：￥0','東店：￥0')};
+  assert.equal(parseLivePocketLottery(other).draft.command.store,'架空チェーン 東店');
+  assert.equal(parseLivePocketLottery({...win,text:win.text+'\n東店：￥0'}).draft,undefined);
+  assert.equal(parseLivePocketLottery({...win,text:win.text.replace('ご当選されました','ご当選された場合')}).draft,undefined);
+});

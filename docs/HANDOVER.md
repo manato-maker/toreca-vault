@@ -218,3 +218,11 @@ OCR needs owner review. Existing staging remains unchanged. Cloud release,
 live Google authentication for the candidate, OAuth, Scheduler, pending
 receipt reconciliation and canonical readback are outstanding. See
 docs/LIVEPOCKET_INTAKE.md for the release and rollback checks.
+
+## 2026-12-17 JST — Recognize the ticket win and nationwide venue variants
+
+The previous matcher missed an explicit Japanese win phrase. Accept it and
+extract the selected store from ticket labels for nationwide venues. Multiple
+store candidates still require review. Verified paired notices in both orders
+and replay, plus synthetic conflict and conditional-language tests. No live
+records changed. Deployment and signed-in readback remain outstanding.
