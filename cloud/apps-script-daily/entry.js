@@ -1,3 +1,4 @@
+import {updatePrices,pricePanel,opening} from './prices.js';
 import {emptyV2,validateState} from '../../v2/core.js';
 import {renderDashboard} from '../src/dashboard-view.js';
 import {applyChatCommand} from '../src/v2-command.js';
@@ -71,8 +72,10 @@ function page(state,opts={},message=''){
     '予定には未反映です。Gmailでご確認ください。'+reviews.map(r=>'<p>'+esc(r.date)+' · '+esc(r.domain)+' <button class="btn" data-checked="'+esc(r.key)+'">確認済みにする</button></p>').join('')+'</details>':'';
   const badge='<div class="warning" id="mail">'+(TV_MULTI?'抽選メール':'LivePocket')+' · '+(enabled?'1時間ごと':'自動確認オフ')+'<br>'+mail+
     '<br><button id="sync" class="btn">'+(enabled?'今すぐ確認':'自動取込を開始')+'</button>'+reviewList+'</div>';
-  const html=renderDashboard(state,state.revision,String(opts.month||''),new Date(),String(opts.type||'all'),'',{
+  const now=new Date();
+  const html=renderDashboard(state,state.revision,String(opts.month||''),now,String(opts.type||'all'),'',{
     reporting:true,selectedDate:String(opts.date||'')})
+    .replace('<div class="metrics">',match=>pricePanel(state,esc,now)+match)
     .replace('STAGING · ','').replace('<main id="top">','<main id="top">'+(TV_MAIL?badge:'')+pendingPanel(state)).replace('Toreca Vault · ステージング','Toreca Vault')
     .replace(/<div class="warning">.*?<\/div>/,'<div class="warning">本人限定 · この台帳の登録分のみ集計しています。旧版のデータは含みません。</div>');
   return {html,message,view:['inventory','calendar','history'].includes(opts.view)?opts.view:'top',focus:!!opts.date};
@@ -129,6 +132,16 @@ export function request(input){
   try{
     const store=PropertiesService.getUserProperties();
     const state=read(store);
+    if(action==='opening'||action==='prices'){
+      const isPrice=action==='prices';
+      let n;
+      try{n=isPrice?updatePrices(state,form.prices):opening(state,form.boxes,today())}
+      catch{return page(read(store),{},'未反映です。形式・状態・投稿日時・重複を確認してください。')}
+      if(!n)return page(state,{},'追加・変更はありません。');
+      const result=save(store,state);
+      if(JSON.stringify(result.marketQuotes)!==JSON.stringify(state.marketQuotes)||JSON.stringify(result.inventoryLots)!==JSON.stringify(state.inventoryLots))throw Error('verify');
+      return page(result,{},isPrice?'買取価格 '+n+'件を反映しました。':'現在庫 '+n+'点を登録しました。購入・売却履歴には加えていません。');
+    }
     if(TV_MAIL && action==='checkedAll'){
       const reviews=state.automation.mailReviews||[];
       if(!reviews.length)return page(state,{},'要確認のメールはありません。');

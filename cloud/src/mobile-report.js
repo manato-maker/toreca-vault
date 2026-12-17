@@ -6,7 +6,7 @@ const clean = value => String(value ?? '').normalize('NFKC').trim();
 const key = value => clean(value).toLowerCase().replace(/\s+/g,'');
 const kinds = ['購入','受取','注文','売却','開封','シュリンク除去'];
 const categories = ['BOX','パック','カード'];
-const conditions = ['', 'あり','なし','未開封','対象外','良品'];
+const conditions = ['', 'あり','なし','テープ付き','テープなし','未開封','対象外','良品'];
 const escape = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;')
   .replaceAll('>','&gt;').replaceAll('"','&quot;');
 
@@ -17,7 +17,7 @@ export function parseReport(input, today, fromPhoto = false) {
   const field = label => lines.find(line => line.startsWith(label + ':'))?.slice(label.length + 1).trim();
   const items = lines.map(line => line.replace(/^20\d\d[年/-]\d{1,2}[月/-]\d{1,2}日?\s*/,'').match(/^(.+?)\s*(\d+)\s*(BOX|パック|枚|シングル)(?:\s|$|購入|受取|開封|売却)/i)).filter(Boolean);
   const item = items.length === 1 ? items[0] : null;
-  const raw = item?.[1].replace(/^(購入|売却|受取|開封)\s+/, '').replace(/シュリンク(あり|なし)/,'').trim() || '';
+  const raw = item?.[1].replace(/^(購入|売却|受取|開封)\s+/, '').replace(/シュリンク(あり|なし)|テープ(付き|なし)/,'').trim() || '';
   const parts = raw.split(/で(?=.+)/);
   const kind = /シュリンク(?:除去|を?外した|を?剥がした)/.test(text) ? 'シュリンク除去'
     : /受取予定|受取前|未受取|発送済/.test(text) ? '注文'
@@ -32,7 +32,7 @@ export function parseReport(input, today, fromPhoto = false) {
     product:field('商品名') || (parts.length === 2 ? parts[1].trim() : raw),
     store:field('店舗') || (parts.length === 2 ? parts[0].trim() : ''), quantity:field('数量') || item?.[2] || '',
     category:field('分類') || (item ? (/枚|シングル/.test(item[3]) ? 'カード' : item[3].toUpperCase()) : ''),
-    condition:text.match(/シュリンク(あり|なし)/)?.[1] || '', price:fromPhoto && /\d[.,]+\d/.test(text) ? '' : price.replace(/円$/,''),
+    condition:text.match(/テープ(?:付き|なし)/)?.[0] || text.match(/シュリンク(あり|なし)/)?.[1] || '', price:fromPhoto && /\d[.,]+\d/.test(text) ? '' : price.replace(/円$/,''),
     fee:field('費用')?.replace(/円$/,'') || '', cardSet:field('型番') || '', multiple:items.length > 1 };
 }
 

@@ -334,3 +334,7 @@ Show separate win and loss counts on mixed days, promote confirmed status above 
 ### 2026-12-17 — Verify visible lottery results on private version 10
 
 Checked the same dated loss on the candidate and deployed owner-only URL. The day cell shows the explicit result and the detail badge appears above store information. Presentation change only. No changes to stored records or access.
+
+### 2026-12-17 — Connect owner BOX quotes to current holdings
+
+Add owner-only opening inventory with source references, tape conditions, three-shop X quote entry, expiry and quantity-weighted valuation. Unknown cost stays unknown. Multi-mail bundle verification and 49 targeted tests passed including isolated replay and sale checks. Pending candidate and owner deployment. Quote collection depends on visible public shop posts and external scheduling. No production data or Cloud Run change.

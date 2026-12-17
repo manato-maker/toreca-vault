@@ -29,6 +29,13 @@ function show(result){
   header .tag{flex:none;margin-left:auto;padding:0;border:0;letter-spacing:normal}
   .tag a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 13px;font-size:14px;white-space:nowrap;color:#0b1220;background:#80e3c6;border-radius:12px;font-weight:bold}
   @media(max-width:340px){header{padding-inline:12px}.brand{gap:6px}.brand-mark{width:34px;height:34px}.tag a{font-size:13px;padding-inline:10px}}
+  #box-prices summary{padding:14px 0;cursor:pointer;color:#80e3c6}
+  #box-prices strong{font-size:22px}
+  #box-prices article{border-top:1px solid #345866;padding:14px 0;overflow-wrap:anywhere}
+  #box-prices textarea{display:block;width:100%;font-size:16px}
+  .prices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:8px;font-size:12px}
+  .prices div{padding:7px 3px;background:#20334c;border-radius:9px;text-align:center}
+  .prices a{color:#80e3c6;text-decoration:underline}
   #mail summary{padding:12px 0;cursor:pointer}
   #mail details p{padding:10px 0;border-top:1px solid #5c4d39;overflow-wrap:anywhere}
   #mail details button{min-height:44px;margin:6px 0;white-space:normal}
@@ -86,6 +93,8 @@ host.addEventListener('click',e=>{
 host.addEventListener('submit',e=>{
   e.preventDefault();
   const form=Object.fromEntries(new FormData(e.target));
+  if(e.target.id==='price-form')return send('prices',{},form);
+  if(e.target.id==='opening-form')return send('opening',{},form);
   send(e.target.querySelector('textarea')?'preview':'submit',{},form);
 });
 async function readPhoto(){

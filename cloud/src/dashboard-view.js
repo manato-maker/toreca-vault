@@ -390,7 +390,7 @@ footer{padding:30px 0;color:var(--muted);font-size:11px;text-align:center}.btn{b
 <p class="meta">更新 ${esc(today)} · V2 revision ${esc(revision)}</p></section>
 <div class="metrics">
 ${metric('在庫の参考評価額',pricedCount ? money(buybackTotal) : '未算定',pricedCount + '/' + stockQty + '点の参考価格を合算（未確認の参考価格を含む）' + (partiallyPriced ? '・一部未取得' : ''))}
-${metric('在庫原価',money(cost),unknownCost ? '原価不明 ' + unknownCost + '点' : '既知の取得原価合計')}
+${metric('在庫原価',stockQty && unknownCost===stockQty?'未確認':money(cost),unknownCost ? '原価不明 ' + unknownCost + '点' : '既知の取得原価合計')}
 ${metric('参考評価差額',comparableQuantity ? money(comparableBuyback - comparableCost) : '未算定','在庫の参考価格と原価を比較（原価不明・相場未取得分は除外）')}
 ${metric('確定売却益',sales.length && !knownSales.length ? '未確定' : money(realized),knownSales.length + '/' + sales.length + '件の原価・費用確認済み売却')}
 ${metric('売上合計',money(grossSales),'費用控除前 · ' + sales.length + '件')}

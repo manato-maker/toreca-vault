@@ -1,5 +1,5 @@
 const CATEGORIES=new Set(['BOX','パック','カード']);
-const CONDITIONS=new Set(['あり','なし','シュリンクなし','対象外','未開封','']);
+const CONDITIONS=new Set(['あり','なし','テープ付き','テープなし','シュリンクなし','対象外','未開封','']);
 const clone=x=>structuredClone(x);
 const qty=x=>Number(x?.quantity)||0;
 const money=x=>Number(x)||0;
