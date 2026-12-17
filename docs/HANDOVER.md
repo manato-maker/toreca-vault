@@ -306,3 +306,7 @@ Version 05 was authorized and deployed privately. First sync returned an error w
 ### 2026-12-17 — Support plain selected branches on nationwide tickets
 
 Private version 06 passed manual Gmail sync, repeat scan, calendar and unchanged stock/history readback. The hourly trigger was registered but unattended execution is unverified. Handle unbracketed branch-only and branch plus card-product tickets, rejecting ambiguous selections. Revisit only unresolved LivePocket review records from the earlier parser once. Local parser and bundle tests passed including duplicate, auth and closed review safeguards. Candidate pending private rollout. Cloud Run unchanged.
+
+### 2026-12-17 — Verify private version 07 after rollout
+
+Updated the same owner-only Apps Script deployment after testing the candidate. Read back schedules and undated entries after the scoped retry. Repeating sync found no additional work. Isolated purchase and sale replay passed hosted readback without writing to the real ledger. One hourly trigger registered, first unattended execution still unverified. Other uncertain messages remain for review. No historical import or Cloud Run changes.
