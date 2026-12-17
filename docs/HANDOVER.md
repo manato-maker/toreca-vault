@@ -322,3 +322,7 @@ Candidate and same owner-only endpoint both displayed a single 44px-high report 
 ### 2026-12-17 — Allow batch acknowledgement of the displayed mail review list
 
 Add inline confirmation and compare the displayed review digest under lock before clearing. Synthetic tests passed for stale lists, repeated confirmation, hourly replay and unchanged ledger. Candidate pending private deployment. Google-hosted notice is outside the application frame.
+
+### 2026-12-17 — Verify batch acknowledgement on private version 09
+
+Verified the candidate and same owner-only URL after rollout. The batch count, confirmation and cancel behavior were checked without acknowledging real notices. Commit path tested with simulated data only. Google notice remains outside the application iframe.
