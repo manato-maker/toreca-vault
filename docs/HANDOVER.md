@@ -286,3 +286,15 @@ No real transaction, migration, Gmail permission, trigger or Cloud Run change.
 Photo recognition is device dependent. The mailbox search scope is undecided.
 Keep the default offline build until permission is given. The previous web
 app version remains available for rollback. No private links in the repository.
+
+### 2026-12-17 — Authorized read-only lottery intake candidate
+
+Owner selected the multi-retailer scope, Gmail read-only and hourly scheduling
+for the private web app. Build with TV_BUILD_MAIL=multi, esbuild 0.25.12 and
+the optional mail manifest. Search limited to a rolling 30 days. Plain-text
+evidence, matching authenticated sender, explicit application ID and exact
+product/store are required. Unknown and conflicting matches stay out of the
+calendar. Review entries show only sender domain and date. The test ledger,
+application inbox, older deployments and inventory are separate. Verified
+synthetic reversed notices, retries, deadline display data, conflicts, spoofing,
+orders and sales. Hosted authorization, rollout and actual sync pending.

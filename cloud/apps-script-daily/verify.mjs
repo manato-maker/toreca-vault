@@ -78,3 +78,32 @@ assert.equal(saved.transactions.length,0);
 assert.equal(saved.inventoryLots.length,0);
 assert.ok(!JSON.stringify(saved).includes('1000000001'));
 console.log('PASS Gmail: DMARC, reverse notification, replay, single trigger, no stock');
+if(process.env.TV_BUILD_MAIL==='multi'){
+  const messages=[
+    ['抽選結果','抽選結果：当選'],
+    ['応募完了','結果発表日：2026年12月18日〜12月20日\n受取期限：2026年12月23日'],
+    ['抽選販売のお知らせ','当選者のみ通知'],
+    ['抽選結果','当選者にのみご連絡します'],
+    ['落選のお知らせ','抽選結果：落選','B22'],
+    ['抽選結果','抽選結果：当選\n落選となりました。','C33'],
+    ['抽選結果','抽選結果：当選','D44','fail'],
+    ['抽選結果','抽選結果：当選','E55','pass','コンサート入場券']
+  ];
+  env.Gmail.Users.Messages.list=()=>({messages:messages.map((_,i)=>({id:'retailer'+i}))});
+  env.Gmail.Users.Messages.get=(user,id)=>{
+    const [subject,body,number='A11',auth='pass',product='ポケモンカード テスト']=messages[Number(id.slice(8))];
+    const text='商品名：'+product+'\n応募番号：'+number+'\n受取店舗：架空店\n'+body;
+    return {id,internalDate:'1797480000000',payload:{headers:[{name:'Subject',value:subject},{name:'From',value:'sales@shop.example'},{name:'Authentication-Results',value:'mx.google.com; dmarc='+auth+' header.from=shop.example'}],mimeType:'text/plain',body:{data:Buffer.from(text).toString('base64url')}}};
+  };
+  env.hourlyLivePocket_();
+  const next=env.Vault_.read(store);
+  assert.equal(next.lotteries.length,3);
+  assert.equal(next.lotteries[1].resultDateEnd,'2026-12-20');
+  assert.equal(next.lotteries[1].receiveDeadline,'2026-12-23');
+  assert.equal(next.lotteries[1].status,'当選');
+  assert.equal(next.lotteries[2].status,'落選');
+  assert.equal(next.automation.mailReviews.length,4);
+  assert.equal(next.inventoryLots.length,0);
+  assert.match(run('sync').message,/反映 0件/);
+  console.log('PASS multi: reversed mail, period, deadline, loss, ad, conditional, conflict, non-card and invalid sender');
+}

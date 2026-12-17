@@ -39,6 +39,7 @@ function show(result){
   if(result.focus)$('#event-list')?.scrollIntoView();
 }
 host.addEventListener('click',e=>{
+  if(e.target.dataset.checked)return send('checked',{id:e.target.dataset.checked});
   if(e.target.dataset.resume)return send('resume',{id:e.target.dataset.resume});
   if(e.target.dataset.dismiss){
     if(e.target.textContent!=='外してよい'){e.target.textContent='外してよい';return}

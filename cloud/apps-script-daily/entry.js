@@ -60,10 +60,12 @@ function page(state,opts={},message=''){
   const user=PropertiesService.getUserProperties();
   const status=JSON.parse(user.getProperty('mailStatus')||'{}');
   const mail=status.error?'確認に失敗しました。再確認してください。':status.at?
-    '最終確認 '+status.at+' · 要確認 '+status.review+'件'+(status.remaining?' · 続きあり':''):'未接続';
+    '最終確認 '+status.at+' · 要確認 '+(state.automation.mailReviews||[]).length+'件'+(status.remaining?' · 続きあり':''):'未接続';
   const enabled=user.getProperty('hourly')==='yes';
-  const badge='<div class="warning" id="mail">LivePocket · '+(enabled?'1時間ごと':'自動確認オフ')+'<br>'+mail+
-    '<br><button id="sync" class="btn">'+(enabled?'今すぐ確認':'自動取込を開始')+'</button></div>';
+  const reviews=state.automation.mailReviews||[];
+  const reviewList=reviews.length?'<details><summary>メール要確認 '+reviews.length+'件</summary>予定には未反映です。Gmailでご確認ください。'+reviews.map(r=>'<p>'+esc(r.date)+' · '+esc(r.domain)+' <button class="btn" data-checked="'+esc(r.key)+'">確認済みにする</button></p>').join('')+'</details>':'';
+  const badge='<div class="warning" id="mail">'+(TV_MULTI?'抽選メール':'LivePocket')+' · '+(enabled?'1時間ごと':'自動確認オフ')+'<br>'+mail+
+    '<br><button id="sync" class="btn">'+(enabled?'今すぐ確認':'自動取込を開始')+'</button>'+reviewList+'</div>';
   const html=renderDashboard(state,state.revision,String(opts.month||''),new Date(),String(opts.type||'all'),'',{
     reporting:true,selectedDate:String(opts.date||'')})
     .replace('STAGING · ','').replace('<main id="top">','<main id="top">'+(TV_MAIL?badge:'')+pendingPanel(state)).replace('Toreca Vault · ステージング','Toreca Vault')
@@ -114,7 +116,7 @@ export function request(input){
   }
   if(TV_MAIL && action==='sync'){
     const user=PropertiesService.getUserProperties();
-    const text=sync(user.getProperty('hourly')!=='yes');
+    const text=sync(true);
     return page(read(user),{view:'calendar'},text);
   }
   const lock=LockService.getUserLock();
@@ -122,6 +124,10 @@ export function request(input){
   try{
     const store=PropertiesService.getUserProperties();
     const state=read(store);
+    if(TV_MAIL && action==='checked'){
+      state.automation.mailReviews=(state.automation.mailReviews||[]).filter(r=>r.key!==options.id);
+      return page(save(store,state),{},'確認済みにしました。在庫と予定は変更していません。');
+    }
     if(action==='check')return page(state,{},checkStorage(store));
     const pending=state.automation.pending||[];
     const target=pending.find(row=>row.id===(action==='submit'?form.pendingId:options.id));
@@ -200,7 +206,7 @@ function sync(install=false){
     return 'メール確認 '+checked+'件・反映 '+added+'件・確認待ち '+review+'件・予定 '+result.lotteries.length+'件';
   }catch{
     store.setProperty('mailStatus',JSON.stringify({error:true}));
-    throw Error('LivePocket sync failed');
+    return 'メールの同期を完了できませんでした。接続と実行権限をご確認ください。';
   }finally{lock.releaseLock()}
 }
 

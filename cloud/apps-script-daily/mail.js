@@ -1,9 +1,10 @@
+import {retailer} from './retailer.js';
 import {parseLivePocketLottery} from '../src/livepocket-lottery.js';
 import {applyChatCommand} from '../src/v2-command.js';
 import {createHash} from './crypto.js';
 
 const digest=s=>createHash('sha256').update(s).digest('hex');
-const query='from:noreply@livepocket.jp newer_than:30d {subject:抽選申込完了 subject:抽選結果}';
+const query=TV_MULTI?'newer_than:30d {from:noreply@livepocket.jp subject:抽選 subject:応募完了 subject:当選 subject:落選 subject:申込完了 subject:当落 subject:ご用意できませんでした subject:抽選申込み} {ポケモンカード ポケカ トレカ 遊戯王 ワンピース ONEPIECE "ONE PIECE" ユニオンアリーナ ドラゴンボール デュエルマスターズ ヴァイスシュヴァルツ from:noreply@livepocket.jp}':'from:noreply@livepocket.jp newer_than:30d {subject:抽選申込完了 subject:抽選結果}';
 const handler='hourlyLivePocket_';
 const jobs=()=>ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()===handler);
 function plain(p,depth=0){
@@ -15,44 +16,74 @@ function plain(p,depth=0){
 }
 function classify(msg){
   const header=name=>String(msg.payload?.headers?.find(h=>h.name.toLowerCase()===name)?.value||'').trim();
-  const from=header('from').match(/^(?:[^<>]*<)?(noreply@livepocket\.jp)>?$/i)?.[1];
+  const address=header('from').match(/^(?:[^<>]*<)?([^\s<>@]+@([a-z0-9.-]+))>?$/i);
+  const from=address?.[1]?.toLowerCase(),domain=address?.[2]?.toLowerCase();
   const auth=header('authentication-results');
-  const authenticated=/^mx\.google\.com\s*;/i.test(auth)&&/(?:^|[;\s])dmarc=pass\b[^;]*\bheader\.from=livepocket\.jp(?=\s|;|$)/i.test(auth);
-  if(!from||!authenticated)return null;
-  return parseLivePocketLottery({authenticated,from,internalDate:msg.internalDate,subject:header('subject'),text:plain(msg.payload)});
+  const verified=auth.match(/(?:^|[;\s])dmarc=pass\b[^;]*\bheader\.from=([a-z0-9.-]+)(?=\s|;|$)/i)?.[1]?.toLowerCase();
+  const authenticated=/^mx\.google\.com\s*;/i.test(auth)&&!!domain&&verified===domain;
+  const facts={authenticated,from,domain,internalDate:msg.internalDate,subject:header('subject'),text:plain(msg.payload)};
+  if(from==='noreply@livepocket.jp'){
+    if(!/抽選申込完了|抽選結果/.test(facts.subject))return {ignore:true};
+    return parseLivePocketLottery(facts)||{};
+  }
+  if(!TV_MULTI||domain==='livepocket.jp')return {};
+  return retailer(facts);
 }
 // Use the mailbox solely for read-only search and fetch. No raw message,
 // addresses, application numbers or Gmail identifiers are logged or stored.
 export function scan(initial){
   let state=initial;
   const processed=new Map(initial.automation.livePocketSeen||[]);
+  const reviews=initial.automation.mailReviews||[];
+  const start=Date.now();
   let pageToken,remaining=false,added=0,checked=0,pages=0;
   do{
     const result=Gmail.Users.Messages.list('me',{q:query,maxResults:100,...(pageToken?{pageToken}:{})});
     for(const {id} of result.messages||[]){
       const key=digest(id);
       if(processed.has(key))continue;
-      if(checked>=50){remaining=true;break}
+      if(checked>=40||Date.now()-start>35000){remaining=true;break}
       const msg=Gmail.Users.Messages.get('me',id,{format:'full',fields:'id,internalDate,payload'});
       if(msg.id!==id)throw Error('message mismatch');
       checked++;
-      const draft=classify(msg)?.draft;
-      if(!draft){processed.set(key,'review');continue}
+      const markReview=()=>{
+        processed.set(key,'review');
+        const when=Number(msg.internalDate);
+        const date=Number.isFinite(when)?new Date(when+32400000).toISOString().slice(0,10):'';
+        const domain=String(msg.payload?.headers?.find(h=>h.name.toLowerCase()==='from')?.value||'').match(/@([a-z0-9.-]{3,90})>?$/i)?.[1]||'送信元未確認';
+        if(!reviews.some(r=>r.key===key))reviews.push({key,date,domain});
+      };
+      const info=classify(msg);
+      if(info.ignore){processed.set(key,'ignore');continue}
+      const draft=info.draft;
+      if(!draft){markReview();continue}
       const command={...draft.command,requestId:'mail:'+key};
       try{
         const plan=applyChatCommand(state,command);
-        if(!plan.duplicate){state=plan.state;added++}
+        if(!plan.duplicate){
+          state=plan.state;added++;
+          if(info.retailer){
+            const row=state.lotteries.find(r=>r.id===plan.lotteryIds[0]);
+            row.mailProvider='retailer';
+            if(info.announce.length && !row.resultDate){
+              row.resultDate=info.announce[0];row.resultDateEnd=info.announce[1]||'';
+            }
+          }
+        }
         processed.set(key,'ok');
       }catch(e){
-        if(e instanceof TypeError||e.reasonCode||/ambiguous/.test(e.message))processed.set(key,'review');
+        if(e instanceof TypeError||e.reasonCode||/ambiguous/.test(e.message))markReview();
         else throw e;
       }
     }
     pageToken=result.nextPageToken;
   }while(!remaining&&pageToken&&++pages<10);
   if(pageToken)remaining=true;
-  if(checked)state.automation.livePocketSeen=[...processed].slice(-1500);
-  return {state,checked,added,remaining,review:[...processed.values()].filter(v=>v==='review').length};
+  if(checked){
+    state.automation.livePocketSeen=[...processed].slice(-1500);
+    state.automation.mailReviews=reviews.slice(-150);
+  }
+  return {state,checked,added,remaining,review:state.automation.mailReviews?.length||0};
 }
 export function ensureTrigger(){
   const active=jobs();
