@@ -382,3 +382,7 @@ Version 16 is live at the unchanged owner-only Apps Script deployment. Version 1
 ### 2026-12-18 — Add owner handoff receipt lookup and preserve pending links
 
 An optional ticket now follows a mobile report through holding and receipt, with read-only status lookup. It cannot bypass existing transaction matching. Restored pending form IDs after the grade guidance changed the form label. Documented the private checkpoint protocol for future agents. Verified the multi-mail bundle with simulated interruption, replay, held orders, dismissed reviews and read-only checks, plus 55 local regressions. Owner deployment still at v16 pending preview. No background access to chats or new OAuth scopes.
+
+### 2026-12-18 — Verify handoff release on the existing owner deployment
+
+Version 17 deployed with the original owner-only settings. Preview and live readbacks verified calendar loading, optional ticket input and a negative lookup without altering state. Positive lookup, interruption and replay were tested only in isolated storage. Version 16 is the rollback target. Drive checkpoints are written by a connected assistant during work, not by a background message listener. No legacy queue or Cloud Run change.
