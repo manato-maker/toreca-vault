@@ -362,3 +362,7 @@ Tested history, existing totals and calendar on the candidate before updating th
 ### 2026-12-18 — Default single cards to mint and separate sale assessment
 
 Default current ungraded and legacy good singles to mint on read and preserve corresponding quote matches. Keep explicit damage and historical transactions. Grade at sale no longer blocks matching a mint holding. Actual sale price drives proceeds. Multi-mail bundle and 55 targeted tests passed. Owner-only candidate pending. No Cloud Run change.
+
+### 2026-12-18 — Verify owner release 14
+
+Confirmed owner-only candidate calendar, existing valuation and default grades before updating the same URL to version 14. Verified a dated quote, combined totals and preserved sale proceeds after reload. No Cloud Run change. Version 13 remains available for rollback. The scheduled check has not yet been observed unattended.
