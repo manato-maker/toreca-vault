@@ -274,3 +274,15 @@ default build. Alternate TV_BUILD_MAIL=yes plus mail-opt-in.json is for local
 tests only pending owner decision. No mailbox or trigger authorization granted.
 Both build variants passed verify.mjs with synthetic inputs, including DMARC
 rejection, replay and order receipt. Version 04 rollout still pending.
+
+### 2026-12-17 — Apps Script 04 deployed and checked
+
+Verified the editor-only candidate before updating the same MYSELF web app
+from version 3 to 4. The normal address opened the asset dashboard, inventory,
+history and calendar. Isolated hosted storage test, two deliveries each of the
+same purchase and sale, read back one purchase, one sale, one BOX remaining
+and JPY 1,200 profit. The normal user ledger still showed zero history rows.
+No real transaction, migration, Gmail permission, trigger or Cloud Run change.
+Photo recognition is device dependent. The mailbox search scope is undecided.
+Keep the default offline build until permission is given. The previous web
+app version remains available for rollback. No private links in the repository.
