@@ -82,7 +82,7 @@ function report(values={},message=''){
 }
 
 export function home(){
-  return HtmlService.createHtmlOutput('<!doctype html><html lang="ja"><head><meta charset="utf-8"><style id="theme"></style></head><body style="background:#0b1220;color:#eef5fa"><div id="notice" role="status" style="padding:12px;text-align:center;color:#80e3c6">Toreca Vault を読み込み中…</div><div id="screen"></div><script>'+TV_CLIENT+'</script></body></html>')
+  return HtmlService.createHtmlOutput('<!doctype html><html lang="ja" style="background:#0b1220;color-scheme:dark"><head><meta charset="utf-8"><style id="theme"></style></head><body style="background:#0b1220;color:#eef5fa"><div id="notice" role="status" style="padding:12px;text-align:center;color:#80e3c6">Toreca Vault を読み込み中…</div><div id="screen"></div><script>'+TV_CLIENT+'</script></body></html>')
     .setTitle('Toreca Vault').addMetaTag('viewport','width=device-width, initial-scale=1');
 }
 

@@ -310,3 +310,7 @@ Private version 06 passed manual Gmail sync, repeat scan, calendar and unchanged
 ### 2026-12-17 — Verify private version 07 after rollout
 
 Updated the same owner-only Apps Script deployment after testing the candidate. Read back schedules and undated entries after the scoped retry. Repeating sync found no additional work. Isolated purchase and sale replay passed hosted readback without writing to the real ledger. One hourly trigger registered, first unattended execution still unverified. Other uncertain messages remain for review. No historical import or Cloud Run changes.
+
+### 2026-12-17 — Keep mobile report action intact and avoid loading layout jumps
+
+Use an indivisible mobile report button, flexible header, dark root canvas and fixed loading feedback. Local Chromium touch checks at five narrow widths passed report navigation and return. Bundle checks passed. Version 07 hourly execution observed. Candidate pending hosted verification. External login flashing unconfirmed.

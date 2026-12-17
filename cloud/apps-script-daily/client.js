@@ -5,18 +5,31 @@ function send(action,options={},form={}){
   if(busy)return;
   busy=true;
   note.textContent=action==='submit'?'保存を確認中…':'読み込み中…';
-  window.scrollTo(0,0);
+  note.classList.add('loading');
   google.script.run.withFailureHandler(()=>{
     busy=false;
     if(action==='view' && retry++<1){setTimeout(()=>send(action,options),1500);return}
+    note.classList.remove('loading');
+    window.scrollTo(0,0);
     note.textContent='処理結果を確認できません。再読み込みして履歴をご確認ください。';
   }).withSuccessHandler(show).vaultRequest({action,options,form});
 }
 function show(result){
   busy=false;retry=0;
+  note.classList.remove('loading');
   const doc=new DOMParser().parseFromString(result.html,'text/html');
   $('#theme').textContent=doc.querySelector('style').textContent+
-  ' [hidden]{display:none!important} .tag a{color:#0b1220;background:#80e3c6;border-radius:10px;padding:10px 15px;font-weight:bold} .bottom a[aria-current]{color:#80e3c6} #screen img{width:100%} #notice:empty{display:none} .btn{border:none;cursor:pointer}';
+  `
+  [hidden]{display:none!important}
+  html{background:#0b1220;color-scheme:dark;scroll-behavior:auto}
+  #notice.loading{position:fixed;top:0;left:0;right:0;z-index:10;background:#142238;pointer-events:none}
+  header{padding:16px 16px 4px;gap:8px;flex-wrap:wrap}
+  .brand{font-size:clamp(15px,4.6vw,20px);gap:8px;white-space:nowrap;letter-spacing:-.03em}
+  .brand-mark{padding:0;display:grid;place-items:center;width:40px;height:40px;border-radius:12px}
+  header .tag{flex:none;margin-left:auto;padding:0;border:0;letter-spacing:normal}
+  .tag a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 13px;font-size:14px;white-space:nowrap;color:#0b1220;background:#80e3c6;border-radius:12px;font-weight:bold}
+  @media(max-width:340px){header{padding-inline:12px}.brand{gap:6px}.brand-mark{width:34px;height:34px}.tag a{font-size:13px;padding-inline:10px}}
+  .bottom a[aria-current]{color:#80e3c6} #screen img{width:100%} #notice:empty{display:none} .btn{border:none;cursor:pointer}`;
   host.replaceChildren(...doc.body.childNodes);
   note.textContent=result.message||'';
   if(result.view==='report'){
