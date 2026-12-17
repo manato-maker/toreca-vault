@@ -49,7 +49,7 @@ if(!env.hourlyLivePocket_)process.exit(0);
 delete data['vault3:head'];
 store.setProperties=o=>Object.assign(data,o);
 env.Utilities.base64DecodeWebSafe=s=>Buffer.from(s,'base64url');
-env.Utilities.newBlob=b=>({getDataAsString:()=>b.toString(),raw:b});
+env.Utilities.newBlob=b=>({getDataAsString:()=>Buffer.from(b).toString(),raw:b});
 env.Utilities.gzip=b=>({getBytes:()=>gzipSync(b.raw)});
 env.Utilities.ungzip=b=>({getDataAsString:()=>gunzipSync(b.raw).toString()});
 env.LockService.getUserLock=()=>({tryLock:()=>true,releaseLock(){}});
@@ -64,7 +64,7 @@ env.Gmail={Users:{Messages:{list:(user,opts)=>{
   const win=id==='win';
   const subject='[LivePocket]'+(win?'抽選結果':'抽選申込完了')+'のお知らせ（1000000001）';
   const body='イベント名：ポケカ抽選販売（テスト品）\n会場：架空店\n申込番号：1000000001\n'+(win?'当選となりました。':'当選発表予定日：2026年12月17日');
-  return {id,internalDate:'1797480000000',payload:{headers:[{name:'Subject',value:subject},{name:'From',value:'LivePocket <noreply@livepocket.jp>'},{name:'Authentication-Results',value:'mx.google.com; dmarc='+(id==='bad'?'fail':'pass')+' header.from=livepocket.jp'}],mimeType:'text/plain',body:{data:Buffer.from(body).toString('base64url')}}};
+  return {id,internalDate:'1797480000000',payload:{headers:[{name:'Subject',value:subject},{name:'From',value:'LivePocket <noreply@livepocket.jp>'},{name:'Authentication-Results',value:'mx.google.com; dmarc='+(id==='bad'?'fail':'pass')+' header.from=livepocket.jp'}],mimeType:'text/plain',body:{data:win?Buffer.from(body).toString('base64url'):Array.from(Buffer.from(body))}}};
 }}}};
 assert.match(run('sync').message,/反映 2件・確認待ち 1件・予定 1件/);
 env.hourlyLivePocket_();

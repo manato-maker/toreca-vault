@@ -298,3 +298,7 @@ calendar. Review entries show only sender domain and date. The test ledger,
 application inbox, older deployments and inventory are separate. Verified
 synthetic reversed notices, retries, deadline display data, conflicts, spoofing,
 orders and sales. Hosted authorization, rollout and actual sync pending.
+
+### 2026-12-17 — Handle native Gmail bytes and display bounded failure categories
+
+Version 05 was authorized and deployed privately. First sync returned an error with no change in the displayed revision or hourly status. Accept byte arrays as well as encoded body strings. Surface only fixed stage and failure names. Local synthetic ledger, mixed byte formats and multi-store tests passed. Candidate and scheduled delivery still need hosted verification.

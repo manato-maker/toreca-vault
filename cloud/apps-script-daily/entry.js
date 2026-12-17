@@ -191,22 +191,33 @@ function sync(install=false){
   const store=PropertiesService.getUserProperties();
   const lock=LockService.getUserLock();
   if(!lock.tryLock(8000))return '処理中です。少し待って再確認してください。';
+  let stage='読込';
   try{
     const initial=read(store);
-    const {state,checked,added,remaining,review}=scan(initial);
+    const {state,checked,added,remaining,review}=scan(initial,value=>{stage=value});
+    stage='保存';
     const result=checked?save(store,state):read(store);
     if(result.revision!==state.revision||result.transactions.length!==initial.transactions.length||
       result.inventoryLots.length!==initial.inventoryLots.length)throw Error('verify');
     if(install){
+      stage='定期設定';
       if(ensureTrigger()!==1)throw Error('trigger');
       store.setProperty('hourly','yes');
     }
     const status={at:new Date(Date.now()+32400000).toISOString().slice(0,16).replace('T',' '),checked,added,review,remaining,count:result.lotteries.length};
     store.setProperty('mailStatus',JSON.stringify(status));
     return 'メール確認 '+checked+'件・反映 '+added+'件・確認待ち '+review+'件・予定 '+result.lotteries.length+'件';
-  }catch{
-    store.setProperty('mailStatus',JSON.stringify({error:true}));
-    return 'メールの同期を完了できませんでした。接続と実行権限をご確認ください。';
+  }catch(e){
+    const reason=String(e?.message||'');
+    const code=[[/has not been used|not enabled|disabled|accessNotConfigured/i,'API未有効'],
+      [/insufficient|permission|authorization|scope|access denied/i,'権限'],
+      [/quota|rate limit|too many/i,'回数制限'],[/capacity|too large/i,'容量'],
+      [/decode|byte|base64/i,'本文形式'],[/not a function/i,'実行形式'],
+      [/parameter|arguments|invalid/i,'引数'],[/not defined/i,'未定義'],
+      [/trigger/i,'実行数'],[/verify|checksum/i,'保存照合']].find(([re])=>re.test(reason))?.[1]||'未分類';
+    store.setProperty('mailStatus',JSON.stringify({error:true,stage,code}));
+    return 'メールの同期を完了できませんでした。'+stage+' · '+code;
+  
   }finally{lock.releaseLock()}
 }
 

@@ -10,7 +10,9 @@ const jobs=()=>ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==
 function plain(p,depth=0){
   if(!p||depth>8||p.filename||p.body?.attachmentId)return '';
   if(p.mimeType==='text/plain' && p.body?.data && p.body.data.length<720000){
-    return Utilities.newBlob(Utilities.base64DecodeWebSafe(p.body.data)).getDataAsString('UTF-8');
+    const data=p.body.data;
+    const bytes=typeof data==='string'?Utilities.base64DecodeWebSafe(data):Array.from(data);
+    return Utilities.newBlob(bytes).getDataAsString('UTF-8');
   }
   return /^multipart\//.test(p.mimeType)?(p.parts||[]).slice(0,32).map(child=>plain(child,depth+1)).filter(Boolean).join('\n'):'';
 }
@@ -31,18 +33,20 @@ function classify(msg){
 }
 // Use the mailbox solely for read-only search and fetch. No raw message,
 // addresses, application numbers or Gmail identifiers are logged or stored.
-export function scan(initial){
+export function scan(initial,stage=()=>{}){
   let state=initial;
   const processed=new Map(initial.automation.livePocketSeen||[]);
   const reviews=initial.automation.mailReviews||[];
   const start=Date.now();
   let pageToken,remaining=false,added=0,checked=0,pages=0;
   do{
+    stage("検索");
     const result=Gmail.Users.Messages.list('me',{q:query,maxResults:100,...(pageToken?{pageToken}:{})});
     for(const {id} of result.messages||[]){
       const key=digest(id);
       if(processed.has(key))continue;
       if(checked>=40||Date.now()-start>35000){remaining=true;break}
+      stage("取得");
       const msg=Gmail.Users.Messages.get('me',id,{format:'full',fields:'id,internalDate,payload'});
       if(msg.id!==id)throw Error('message mismatch');
       checked++;
@@ -53,12 +57,14 @@ export function scan(initial){
         const domain=String(msg.payload?.headers?.find(h=>h.name.toLowerCase()==='from')?.value||'').match(/@([a-z0-9.-]{3,90})>?$/i)?.[1]||'送信元未確認';
         if(!reviews.some(r=>r.key===key))reviews.push({key,date,domain});
       };
+      stage("解析");
       const info=classify(msg);
       if(info.ignore){processed.set(key,'ignore');continue}
       const draft=info.draft;
       if(!draft){markReview();continue}
       const command={...draft.command,requestId:'mail:'+key};
       try{
+        stage("照合");
         const plan=applyChatCommand(state,command);
         if(!plan.duplicate){
           state=plan.state;added++;
