@@ -330,3 +330,7 @@ Verified the candidate and same owner-only URL after rollout. The batch count, c
 ### 2026-12-17 — Highlight confirmed lottery outcomes in day cells and event details
 
 Show separate win and loss counts on mixed days, promote confirmed status above the product and use full width for event details. No inference from elapsed time or changes to data. Dashboard and LivePocket tests and private bundle checks passed. Candidate awaits private deployment.
+
+### 2026-12-17 — Verify visible lottery results on private version 10
+
+Checked the same dated loss on the candidate and deployed owner-only URL. The day cell shows the explicit result and the detail badge appears above store information. Presentation change only. No changes to stored records or access.
