@@ -346,3 +346,7 @@ Verified candidate login, existing data and calendar before updating the same se
 ### 2026-12-18 — Add annual sale breakdown, reference records and single card pricing
 
 Add yearly and cumulative gains, separate sealed, pack and card totals, unknown basis controls, CSV, evidence supplements and isolated historical references. Connect dated single card prices by name, number, finish and lot with expiry. Tested in the multi-mail bundle with synthetic records for duplicates, loss, incomplete costs, rejected quotes and repeated sale. Owner candidate not deployed yet. No private records included. No Cloud Run changes.
+
+### 2026-12-18 — Document private version 12 deployment
+
+Version 12 deployed on the same owner-only Apps Script URL after testing the candidate dashboard, calendar and history. Verified both annual views and preserved valuation after reload. CI passed on the implementation commit. No historical rows or card holdings loaded pending owner reconciliation. CSV export tested for content in the isolated bundle, not on Android. Scheduled unattended execution remains to be observed. Version 11 remains available for rollback.
