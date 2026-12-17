@@ -338,3 +338,7 @@ Checked the same dated loss on the candidate and deployed owner-only URL. The da
 ### 2026-12-17 — Connect owner BOX quotes to current holdings
 
 Add owner-only opening inventory with source references, tape conditions, three-shop X quote entry, expiry and quantity-weighted valuation. Unknown cost stays unknown. Multi-mail bundle verification and 49 targeted tests passed including isolated replay and sale checks. Pending candidate and owner deployment. Quote collection depends on visible public shop posts and external scheduling. No production data or Cloud Run change.
+
+### 2026-12-17 — Verify owner release 11 and assert combined result and pickup labels
+
+Verified candidate login, existing data and calendar before updating the same self-only Apps Script deployment from version 10 to 11. Reopened the live page and verified persisted holdings, partial pricing and matching dashboard totals. No Cloud Run change. Daily job scheduled, unattended execution still unverified. Updated stale CI assertions to require both win and receipt labels on announcement day and no duplicate receipt on delivery day. All 14 intake tests passed locally.

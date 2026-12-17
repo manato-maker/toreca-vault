@@ -480,7 +480,7 @@ test('confirmed household delivery with no receipt or result date updates the ap
     assert.equal(r.status,200); return r.text();
   };
   const beforeDateKnown = await get('2026-11-01');
-  assert.match(beforeDateKnown,/event-status">受取済み（日付未確認）/);
+  assert.match(beforeDateKnown,/event-status">当選 · 受取済み（日付未確認）/);
   assert.match(beforeDateKnown,/event-status">当選</);
   assert.doesNotMatch(beforeDateKnown,/本人分|家族分|event-owner/);
   assert.equal([...beforeDateKnown.matchAll(/class="event-pickup">受取期限/g)].length,1);
@@ -492,8 +492,8 @@ test('confirmed household delivery with no receipt or result date updates the ap
   assert.equal(next.lotteries[0].receivedDate,'2026-11-03');
   assert.deepEqual(next.transactions,[]);
   assert.deepEqual(next.inventoryLots,[]);
-  assert.match(await get('2026-11-01'),/event-status">受取済み 2026\/11\/03/);
-  assert.doesNotMatch(await get('2026-11-03'),/event-status">受取済み/);
+  assert.match(await get('2026-11-01'),/event-status">当選 · 受取済み 2026\/11\/03/);
+  assert.doesNotMatch(await get('2026-11-03'),/event-status">[^<]*受取済み/);
 });
 
 test('ambiguous wins, mismatched household owner and unbound delivery inputs do not clear receipt status', async () => {
