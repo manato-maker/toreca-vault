@@ -314,3 +314,7 @@ Updated the same owner-only Apps Script deployment after testing the candidate. 
 ### 2026-12-17 — Keep mobile report action intact and avoid loading layout jumps
 
 Use an indivisible mobile report button, flexible header, dark root canvas and fixed loading feedback. Local Chromium touch checks at five narrow widths passed report navigation and return. Bundle checks passed. Version 07 hourly execution observed. Candidate pending hosted verification. External login flashing unconfirmed.
+
+### 2026-12-17 — Verify mobile report fix on private version 08
+
+Candidate and same owner-only endpoint both displayed a single 44px-high report link. Opened report, returned to dashboard and verified calendar navigation without submitting a transaction. No changes to storage, permissions or Cloud Run. Android Brave flashing outside the app remains unverified.
