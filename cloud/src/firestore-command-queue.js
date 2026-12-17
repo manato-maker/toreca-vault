@@ -4,6 +4,10 @@ import { packOpeningSourceIds } from './pack-opening-sources.js';
 import { validateQueueCommand } from './queue-command-validation.js';
 export { validateQueueCommand } from './queue-command-validation.js';
 
+function withoutRecovery({ recoverAtMs, ...fields }) {
+  return fields;
+}
+
 const clone = (value) => structuredClone(value);
 const safeResultCode = (value) => {
   const code = String(value || '');
@@ -174,14 +178,14 @@ export function createFirestoreCommandQueue(db, collectionPath = 'torecaVaultV2/
               || dependency.command.category !== 'パック' || !['pending', 'processing'].includes(dependency.status)) continue;
             if (current.status === 'processing') {
               // An expired child lease must rejoin the pending batch while waiting.
-              transaction.set(ref, { ...current, status: 'pending', claimToken: '', leaseExpiresAtMs: 0, updatedAtMs: now });
+              transaction.set(ref, { ...withoutRecovery(current), status: 'pending', claimToken: '', leaseExpiresAtMs: 0, updatedAtMs: now });
             }
             return { status: 'pending', claimed: false };
           }
         }
         const attempts = Number(current.attempts || 0);
         if (attempts >= maxAttempts) {
-          transaction.set(ref, { ...current, status: 'review', resultCode: 'attempt-limit', claimToken: '', leaseExpiresAtMs: 0, updatedAtMs: now });
+          transaction.set(ref, { ...withoutRecovery(current), status: 'review', resultCode: 'attempt-limit', claimToken: '', leaseExpiresAtMs: 0, updatedAtMs: now });
           return { status: 'exhausted', claimed: false };
         }
         transaction.set(ref, {
@@ -190,6 +194,7 @@ export function createFirestoreCommandQueue(db, collectionPath = 'torecaVaultV2/
           attempts: attempts + 1,
           claimToken,
           leaseExpiresAtMs: now + leaseMs,
+          recoverAtMs: now + leaseMs,
           updatedAtMs: now
         });
         return {
@@ -211,7 +216,7 @@ export function createFirestoreCommandQueue(db, collectionPath = 'torecaVaultV2/
           return { status: 'lease-lost', updated: false };
         }
         transaction.set(ref, {
-          ...current,
+          ...withoutRecovery(current),
           status: outcome,
           resultCode: safeResultCode(resultCode),
           claimToken: '',
@@ -305,15 +310,37 @@ export function createFirestoreCommandQueue(db, collectionPath = 'torecaVaultV2/
       });
     },
 
-    async listPending({ limit = 10 } = {}) {
+    async listPending({ limit = 10, now } = {}) {
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new RangeError('pending command limit must be from 1 to 50');
       if (typeof db.collection !== 'function') throw new TypeError('Firestore collection queries are required');
-      const snapshot = await db.collection(collectionPath).where('status', '==', 'pending').orderBy('createdAtMs', 'asc').limit(limit).get();
-      return snapshot.docs.map((document) => {
-        const row = document.data();
+      const collection = db.collection(collectionPath);
+      const pending = collection.where('status', '==', 'pending');
+      let docs;
+      try {
+        docs = (await pending.orderBy('createdAtMs', 'asc').limit(limit).get()).docs;
+      } catch (error) {
+        // A single-field fallback is safe only if the whole backlog fits the bound.
+        if (error.code !== 9 || !/requires an index/i.test(error.message)) throw error;
+        docs = (await collection.where('status', '==', 'pending').limit(51).get()).docs;
+        if (docs.length > 50) throw error;
+      }
+      const rows = docs.map(doc => doc.data());
+      // Only workers opt in. Never sweep historical leases from before this change.
+      if (now !== undefined) {
+        safeNow(now);
+        const expired = await collection.where('recoverAtMs', '<=', now).orderBy('recoverAtMs', 'asc').limit(limit).get();
+        for (const doc of expired.docs) {
+          const row = doc.data();
+          if (row.status === 'processing' && Number.isSafeInteger(row.recoverAtMs)
+            && row.leaseExpiresAtMs === row.recoverAtMs && row.recoverAtMs <= now) rows.push(row);
+        }
+      }
+      const unique = new Map();
+      for (const row of rows) {
         if (typeof row.requestId !== 'string' || !row.requestId.trim()) throw new Error('pending command row has an invalid request ID');
-        return { requestId: row.requestId, createdAtMs: Number.isSafeInteger(row.createdAtMs) ? row.createdAtMs : 0 };
-      });
+        unique.set(row.requestId, { requestId: row.requestId, createdAtMs: Number.isSafeInteger(row.createdAtMs) ? row.createdAtMs : 0 });
+      }
+      return [...unique.values()].sort((a,b) => a.createdAtMs - b.createdAtMs).slice(0,limit);
     },
 
     async summarize() {

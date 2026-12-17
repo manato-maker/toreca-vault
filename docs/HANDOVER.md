@@ -226,3 +226,15 @@ extract the selected store from ticket labels for nationwide venues. Multiple
 store candidates still require review. Verified paired notices in both orders
 and replay, plus synthetic conflict and conditional-language tests. No live
 records changed. Deployment and signed-in readback remain outstanding.
+
+### 2026-12-17 — Interrupted command recovery and mobile status
+
+Batch workers now reclaim only newly marked expired leases. Historical processing
+rows are left untouched. Missing pending-order index queries fall back to a
+bounded single-field read for at most 50 pending rows, otherwise fail closed.
+The signed mobile form can recheck a receipt against both transaction and audit
+records without enqueueing or putting the identifier in a URL. Local queue and
+application tests passed. Added emulator coverage for interruption before
+purchase save and after sale save, stale workers and repeated receipt checks.
+No deployment or live data changes. Candidate access, scheduler diagnosis and
+signed-in verification of real data remain outstanding.

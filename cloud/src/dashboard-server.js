@@ -1,5 +1,5 @@
 import { createFirestoreCommandQueue } from './firestore-command-queue.js';
-import { parseReport, reportPage, submitReport } from './mobile-report.js';
+import { parseReport, reportPage, reportStatus, submitReport } from './mobile-report.js';
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
@@ -59,12 +59,21 @@ async function handleReport(request, response, store, reportQueue, reportOrigin,
     const fields = parseReport(form.text,today,form.fromPhoto === 'yes');
     return reportResponse(response,reportPage(today,fields,fields.multiple ? '商品を1つずつ入力してください。' : 'まだ登録していません。'));
   }
+  if (form.action === 'status') {
+    if (!/^mobile:[a-f0-9]{64}$/.test(form.receipt)) return reply(response,400,'Invalid receipt');
+    const row = await reportQueue.inspect(form.receipt);
+    if (row?.requestId !== form.receipt) return reply(response,404,'Not found');
+    const snapshot = await store.read();
+    if (!snapshot?.payload) return reply(response,503,'Staging data is not initialized');
+    return reportResponse(response,reportPage(today,{},reportStatus(row,snapshot.payload),form.receipt));
+  }
   if (form.action !== 'submit') return reply(response,400,'Invalid request');
   const snapshot = await store.read();
   if (!snapshot?.payload) return reply(response,503,'Staging data is not initialized');
   try {
-    const result = await submitReport(reportQueue,snapshot.payload,form);
-    return reportResponse(response,reportPage(today,form,result));
+    const receipt = {};
+    const result = await submitReport(reportQueue,snapshot.payload,form,receipt);
+    return reportResponse(response,reportPage(today,form,result,receipt.id));
   } catch (error) {
     if (!(error instanceof TypeError)) throw error;
     return reportResponse(response,reportPage(today,form,'入力内容を確認してください。売却は売却先と単価が必要です。'));

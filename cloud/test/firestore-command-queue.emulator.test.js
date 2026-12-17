@@ -282,8 +282,27 @@ test('scheduled mail and signed mobile reports survive replay and fresh reads', 
     assert.match(calendar,/テスト品.*架空店.*当選/);
     for (const fields of [form,{...form,kind:'売却',quantity:'1',price:'2300',fee:'100'}]) {
       const replies = await Promise.all([post(fields),post(fields)]);
-      for (const response of replies) assert.match(await response.text(),/受付しました|受付済み/);
-      assert.equal((await worker({ scheduledAt })).done,1);
+      const pages = await Promise.all(replies.map(response=>response.text()));
+      for (const page of pages) assert.match(page,/受付しました|受付済み/);
+      const receipt = pages[0].match(/name="receipt" value="(mobile:[a-f0-9]{64})"/)[1];
+      const check = {action:'status',receipt};
+      assert.equal((await post(check,{})).status,401);
+      assert.equal((await post({...check,receipt:'other'})).status,400);
+      assert.match(await (await post(check)).text(),/処理待ち/);
+      // Simulate a worker disappearing before the purchase save, or after the sale save.
+      const claim = await queue.claim(receipt,{now:100,leaseMs:10});
+      if (fields.kind === '売却') {
+        const {applyChatCommand} = await import('../src/v2-command.js');
+        const snapshot = await store.read();
+        const plan = applyChatCommand(snapshot.payload,claim.command);
+        await store.save({expectedRevision:snapshot.revision,mutationId:plan.mutationId,payload:plan.state});
+      }
+      const drainAt = time => createCommandBatchWorker({queue,store,clock:()=>time})({scheduledAt});
+      assert.equal((await drainAt(109)).processedCount,0);
+      assert.equal((await drainAt(110)).done,1);
+      assert.equal((await queue.finish(receipt,claim.claimToken,{outcome:'pending'})).updated,false);
+      assert.match(await (await post(check)).text(),/反映を1件確認/);
+      assert.equal((await queue.inspect(receipt)).resultCode,fields.kind === '売却' ? 'duplicate-already-applied' : 'v2-applied');
       assert.match(await (await post(fields)).text(),/受付済み/);
       assert.equal((await worker({ scheduledAt })).processedCount,0);
     }

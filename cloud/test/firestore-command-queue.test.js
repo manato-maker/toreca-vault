@@ -20,7 +20,7 @@ function fakeFirestore() {
         where(field, operation, expected) {
           let results = [...docs.entries()].filter(([documentPath, value]) => {
             const actual = field.split('.').reduce((current, key) => current?.[key], value);
-            return documentPath.startsWith(`${path}/`) && (operation === '==' ? actual === expected : operation === 'in' && expected.includes(actual));
+            return documentPath.startsWith(`${path}/`) && (operation === '==' ? actual === expected : operation === '<=' ? actual <= expected : operation === 'in' && expected.includes(actual));
           });
           return {
             orderBy(field, direction = 'asc') {
@@ -305,4 +305,42 @@ test('a source absent from the queue can still refer to previously stored invent
   await queue.enqueue({ requestId, command: { type: 'open-packs', requestId,
     sourcePurchaseRequestId: 'imported:purchase' }, now: 10 });
   assert.equal((await queue.claim(requestId, { now: 20 })).claimed, true);
+});
+
+test('worker recovers new expired leases only, fences stale completion and bounds attempts',async()=>{
+  const db = fakeFirestore();
+  const queue = createFirestoreCommandQueue(db);
+  for (const requestId of ['legacy','retry','busy']) {
+    await queue.enqueue({requestId,command:{requestId,type:'purchase'},now:1});
+  }
+  await queue.claim('legacy',{now:2,leaseMs:1});
+  delete [...db.docs.values()].find(row=>row.requestId==='legacy').recoverAtMs;
+  const first = await queue.claim('retry',{now:2,leaseMs:10});
+  await queue.claim('busy',{now:3,leaseMs:20});
+  assert.deepEqual(await queue.listPending(),[]);
+  assert.deepEqual(await queue.listPending({now:11}),[]);
+  assert.deepEqual(await queue.listPending({now:12}),[{requestId:'retry',createdAtMs:1}]);
+  await queue.claim('retry',{now:12,leaseMs:1});
+  assert.equal((await queue.finish('retry',first.claimToken,{outcome:'done',now:12})).status,'lease-lost');
+  assert.equal((await queue.claim('retry',{now:13,maxAttempts:2})).status,'exhausted');
+  assert.deepEqual(await queue.listPending({now:13}),[]);
+  assert.equal((await queue.inspect('retry')).status,'review');
+});
+
+test('missing index fallback preserves oldest first and refuses partial pages',async()=>{
+  const db = fakeFirestore();
+  const query = db.collection;
+  const err = Object.assign(new Error('Query requires an index'),{code:9});
+  db.collection = path=>({where(...args){
+    const q = query(path).where(...args);
+    q.orderBy = ()=>({limit:()=>({get:async()=>{throw err;}})});
+    return q;
+  }});
+  const queue = createFirestoreCommandQueue(db);
+  for(let i=51;i>0;i--){
+    const requestId = 'purchase-'+i;
+    await queue.enqueue({requestId,command:{requestId,type:'purchase'},now:i});
+    if(i===2) assert.deepEqual(await queue.listPending({limit:1}),[{requestId,createdAtMs:2}]);
+  }
+  await assert.rejects(queue.listPending(),err);
 });

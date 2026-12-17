@@ -57,15 +57,27 @@ export function reportCommand(form) {
   return cmd;
 }
 
-export async function submitReport(queue, state, form) {
+export function reportStatus(row, state) {
+  if (!row || row.requestId !== row.command?.requestId) return '受付を確認できません。';
+  const {requestId,command} = row;
+  const matches = state.transactions.filter(t => t.requestId === requestId);
+  const records = state.auditLog.filter(a => a.mutationId === 'chat:' + command.type + ':' + requestId);
+  if (records.length === 1 && matches.length === 1 && records[0].transactionIds?.length === 1
+    && records[0].transactionIds[0] === matches[0].id) return '履歴への反映を1件確認しました。';
+  if (matches.length || records.length || row.status === 'done') return '履歴と処理記録を照合できません。再登録せず履歴をご確認ください。';
+  if (row.status === 'review') return '確認待ちです。履歴への反映は確認できません。';
+  return '処理待ちです。再送は不要です。';
+}
+
+export async function submitReport(queue, state, form, receipt = {}) {
   if (form.kind === '注文') return '注文だけでは登録しません。届いた時に「受取」で報告してください。';
   const command = reportCommand(form);
   const { requestId } = command;
   const old = await queue.inspect(requestId);
   if (old) {
     if (digest(Object.entries(old.command).sort()) !== digest(Object.entries(command).sort())) return '同じ報告と内容が異なります。再登録せず履歴をご確認ください。';
-    if (old.status === 'done' && state.transactions.some(t => t.requestId === requestId)) return '受付済みです。履歴への反映を確認しました。';
-    return old.status === 'review' ? '確認待ちです。' : '受付済みです。再登録しません。';
+    receipt.id = requestId;
+    return '受付済みです。' + reportStatus(old,state);
   }
 
   try {
@@ -76,11 +88,12 @@ export async function submitReport(queue, state, form) {
     return '確認待ちです。在庫数・商品名・状態・仕入先を確認してください。登録していません。';
   }
   const result = await queue.enqueue({ requestId, command });
+  if (result.accepted || result.duplicate) receipt.id = requestId;
   return result.accepted ? '受付しました。処理後に在庫と履歴を確認できます。'
     : result.duplicate ? '受付済みです。' : '報告が重複する可能性があるため登録していません。';
 }
 
-export function reportPage(today, values = {}, message = '') {
+export function reportPage(today, values = {}, message = '', receiptId = '') {
   const input = (name,label,type = 'text',required = false) =>
     '<label>' + label + '<input name="' + name + '" type="' + type + '" value="' +
     escape(values[name] ?? (name === 'date' ? today : '')) + '" ' + (required ? 'required ' : '') +
@@ -96,6 +109,7 @@ input,select,textarea,button{display:block;width:100%;box-sizing:border-box;back
 button{background:#80e3c6;color:#0b1220;font-weight:bold;margin:16px 0 0}small{color:#bfd0dc}
 </style><a href="/app">← 資産</a>　<a href="/app#history">取引履歴</a><h2>取引の報告</h2>
 <strong role="status">${escape(message)}</strong>
+${receiptId ? '<form method="post" action="/app/report"><input type="hidden" name="receipt" value="' + escape(receiptId) + '"><button name="action" value="status">反映状況を確認</button></form>' : ''}
 <label>レシート写真（端末内で読み取り）<input id="receipt-photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
 <small id="receipt-status" aria-live="polite">写真は送信されません。読み取った文字は送信前に編集できます。</small>
 <script defer src="/app/receipt/tesseract.min.js"></script><script defer src="/app/receipt/reader.js"></script>

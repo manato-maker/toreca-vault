@@ -10,7 +10,7 @@ export function createCommandBatchWorker({ queue, store, batchSize = 10, clock =
   return async function drainPendingCommands({ scheduledAt } = {}) {
     const plannedTime = scheduledAt instanceof Date ? scheduledAt.getTime() : Date.parse(String(scheduledAt || ''));
     if (!Number.isSafeInteger(plannedTime) || plannedTime < 0) throw new TypeError('scheduledAt must be valid');
-    const pending = await queue.listPending({ limit: batchSize });
+    const pending = await queue.listPending({ limit: batchSize, now: clock() });
     if (!Array.isArray(pending) || pending.length > batchSize) throw new Error('command queue returned an invalid batch');
     const results = [];
     for (const item of pending) {
