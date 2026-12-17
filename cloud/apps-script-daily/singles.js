@@ -7,7 +7,7 @@ const cards=state=>state.inventoryLots.filter(l=>l.category==='カード'&&l.qua
 const finish=l=>l.variant||'通常';
 const priceKey=l=>JSON.stringify([clean(l.product),code(l.set),finish(l)]);
 export function stockCards(state,text,today){
-  if(state.automation.cardOpening||cards(state).length||state.transactions.some(t=>t.category==='カード')||
+  if(state.automation.cardOpening||cards(state).length||state.transactions.some(t=>t.category==='カード'&&t.source!=='past-receipt')||
     state.automation.pending?.some(p=>p.form?.category==='カード'))return 0;
   const seen=new Set();
   const lots=text.trim().split(/\r?\n/).map((line,i)=>{
@@ -60,5 +60,5 @@ export function singlePanel(state,esc,now){
   return '<section class="panel finance"><h2>シングルの参考評価額</h2><strong>'+(covered?yen(total):'未算定')+'</strong> · '+covered+'/'+count+'枚'+
     '<details><summary>カード別の買取価格</summary><p>型番・加工・状態が一致する調査価格。掲載日から7日以内の参考値だけを合算します。</p>'+list+
     '<details><summary>シングル価格を更新</summary><form data-action="cards"><label>シングル買取データ<textarea name="rows" required rows="4" maxlength="7200" placeholder="商品|型番|加工|単価|掲載日|出典URL"></textarea></label><button class="btn">シングル価格を反映</button></form></details>'+
-    (!count&&!state.automation.cardOpening&&!state.transactions.some(t=>t.category==='カード')?'<details><summary>初回のみ · シングル現物登録</summary><form data-action="stockCards"><label>保有カードデータ<textarea required name="rows" rows="4" placeholder="商品|型番|加工|枚数|原価単価"></textarea></label><button class="btn">保有分のみ登録</button></form></details>':'')+'</details></section>';
+    (!count&&!state.automation.cardOpening&&!state.transactions.some(t=>t.category==='カード'&&t.source!=='past-receipt')?'<details><summary>初回のみ · シングル現物登録</summary><form data-action="stockCards"><label>保有カードデータ<textarea required name="rows" rows="4" placeholder="商品|型番|加工|枚数|原価単価"></textarea></label><button class="btn">保有分のみ登録</button></form></details>':'')+'</details></section>';
 }

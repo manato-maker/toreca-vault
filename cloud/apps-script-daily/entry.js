@@ -1,4 +1,4 @@
-import {accounts,registerRefs,supplement} from './accounts.js';
+import {pastReceipt,accounts,registerRefs,supplement} from './accounts.js';
 import {singlePanel,stockCards,cardQuotes} from './singles.js';
 import {updatePrices,pricePanel,opening} from './prices.js';
 import {emptyV2,validateState} from '../../v2/core.js';
@@ -139,18 +139,18 @@ export function request(input){
   try{
     const store=PropertiesService.getUserProperties();
     const state=read(store);
-    if(['refs','cards','stockCards','supplement'].includes(action)){
-      const history=action==='refs'||action==='supplement';
+    if(['pastReceipt','refs','cards','stockCards','supplement'].includes(action)){
+      const history=action==='pastReceipt'||action==='refs'||action==='supplement';
       const view=history?{view:'history'}:{};
       let n;
       try{
-        n=action==='refs'?registerRefs(state,form.rows,today()):action==='cards'?cardQuotes(state,form.rows,today()):
+        n=action==='pastReceipt'?pastReceipt(state,form.rows,hash):action==='refs'?registerRefs(state,form.rows,today()):action==='cards'?cardQuotes(state,form.rows,today()):
           action==='stockCards'?stockCards(state,form.rows,today()):supplement(state,form);
       }catch{return page(read(store),view,'未反映です。型番・加工・日付・金額・照合IDを確認してください。')}
       if(!n)return page(state,view,'追加・変更はありません。');
       state.revision++;
       const result=save(store,state);
-      return page(result,view,(action==='cards'?'シングル価格 ':action==='refs'?'参照明細 ':action==='stockCards'?'保有カード ':'収支補足 ')+n+(action==='stockCards'?'枚':'件')+'を保存しました。');
+      return page(result,view,(action==='pastReceipt'?'棚卸前の売却 ':action==='cards'?'シングル価格 ':action==='refs'?'参照明細 ':action==='stockCards'?'保有カード ':'収支補足 ')+n+(action==='stockCards'?'枚':'件')+'を保存しました。');
     }
     if(action==='opening'||action==='prices'){
       const isPrice=action==='prices';
@@ -208,6 +208,8 @@ export function request(input){
       const digest=hash(JSON.stringify(command));
       const prior=state.transactions.find(t=>t.requestId===id);
       if(prior)return page(state,{view:'history'},prior.reportDigest===digest?'反映済みです。重複登録していません。':'同じ取引番号で内容が異なるため、追加していません。別取引の場合のみ識別番号を指定してください。');
+      if(command.type==='sale'&&command.category==='カード'&&!form.separate&&state.transactions.some(t=>t.source==='past-receipt'&&t.date===command.date&&(t.store===command.store||t.total===command.quantity*command.unitPrice)))
+        return report(form,'同日の買取票を登録済みです。別の売却に限り識別番号を入力してください。');
       if(command.type==='sale'&&!form.separate&&state.automation.salesRef?.some(r=>r.date===command.date&&r.gross===command.quantity*command.unitPrice&&r.category===command.category))
         return report(form,'参照明細に同日・同分類・同額の売却があります。別取引の場合のみ識別番号を指定してください。');
       if(command.type==='sale'&&command.category==='カード'){

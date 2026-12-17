@@ -350,3 +350,7 @@ Add yearly and cumulative gains, separate sealed, pack and card totals, unknown 
 ### 2026-12-18 — Document private version 12 deployment
 
 Version 12 deployed on the same owner-only Apps Script URL after testing the candidate dashboard, calendar and history. Verified both annual views and preserved valuation after reload. CI passed on the implementation commit. No historical rows or card holdings loaded pending owner reconciliation. CSV export tested for content in the isolated bundle, not on Android. Scheduled unattended execution remains to be observed. Version 11 remains available for rollback.
+
+### 2026-12-18 — Record balanced pre-count card receipts without depleting current stock
+
+Add an owner-only itemized historical card receipt with date limit, stable receipt key, duplicate guard and count and total validation. Keep unknown cost and expenses unset. Include breakdown in annual CSV and preserve current inventory. Synthetic receipt, card, ledger and mail bundle tests passed. Pending owner-only deployment. No Cloud Run changes.

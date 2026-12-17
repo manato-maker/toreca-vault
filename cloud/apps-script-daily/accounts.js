@@ -13,12 +13,12 @@ const groupName=g=>names[groups.indexOf(g)]||'その他';
 const gain=r=>valid(r.gross)&&valid(r.cost)&&valid(r.fee)?r.gross-r.cost-r.fee:null;
 function sales(state){
   const tx=state.transactions.filter(t=>t.type==='sale').map(t=>({
-    key:'tx-'+t.id,date:t.date,product:t.product,category:t.category,store:t.store,quantity:t.quantity,
-    gross:valid(t.total)?t.total:valid(t.price)?t.price*t.quantity:null,cost:t.acquisitionCost??null,fee:t.fee??null,source:'現台帳'
+    key:'tx-'+t.id,date:t.date,product:t.product,category:t.category,store:t.store,quantity:t.cardCount||t.quantity,
+    gross:valid(t.total)?t.total:valid(t.price)?t.price*t.quantity:null,cost:t.acquisitionCost??null,fee:t.fee??null,source:t.receipt?'棚卸前レシート':'現台帳',note:t.breakdown?.map(b=>b.product+' '+b.amountYen+'円').join(' / ')
   }));
   return tx.concat(state.automation.salesRef||[]).map(r=>{
     const fix=state.automation.expenses?.[r.key];
-    return fix?{...r,...fix}:r;
+    return fix?{...r,...fix,note:[r.note,fix.note].filter(Boolean).join(' / ')}:r;
   }).sort((a,b)=>b.date.localeCompare(a.date));
 }
 export function registerRefs(state,text,today){
@@ -86,6 +86,37 @@ export function accounts(state,esc,today){
       return '<details><summary>'+esc(y)+'年 · '+rs.length+'件</summary>'+parts(rs)+(rs.length?download(rs,y)+'<details><summary>売却明細と未確定の内訳</summary>'+rs.map(detail).join('')+'</details>':'')+'</details>';
     }).join('')+
     (pending.length?'<details><summary>照合待ち · '+pending.length+'件（集計外）</summary>'+download(pending,'pending')+pending.map(detail).join('')+'</details>':'')+
+    (state.automation.openingBoxes?'<details><summary>初回棚卸より前のシングル買取票</summary><p>'+esc(state.automation.openingBoxes.date)+'より前の売却専用。現物は減らさず履歴・売上に1件追加します。</p><form data-action="pastReceipt"><label>買取票の明細<textarea required name="rows" rows="6" placeholder="日付|店|伝票番号|総枚数|合計&#10;品名|枚数|単価"></textarea></label><button class="btn">棚卸前の売却を記録</button></form></details>':'')+
     '<details><summary>過去の売却を参照用に追加</summary><p>在庫・取引履歴には追加しません。原価・費用は不明なら空欄にします。</p><form data-action="refs"><label>売却参照データ<textarea name="rows" rows="4" required maxlength="7400" placeholder="old-ID|日付|区分|商品|店|数量|売上|原価|費用|旧表示利益"></textarea></label><button class="btn">参照用に保存</button></form></details></section>';
 }
 function escCSV(s){return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')}
+
+// An independently evidenced sale predating the first physical count never
+// consumes the remaining physical count. Store one sale with line evidence.
+export function pastReceipt(state,text,hash){
+  const lines=text.trim().split(/\r?\n/);
+  const header=lines.shift().split('|').map(clean);
+  const [date,store,receipt,count,total]=header;
+  const cutoff=state.automation.openingBoxes?.date;
+  if(!cutoff||header.length!==5||!Number.isFinite(dateToEpoch(date))||date>=cutoff||!store||
+    !/^[a-zA-Z0-9-]{2,50}$/.test(receipt)||!amount(count)||!amount(total)||!lines.length||lines.length>100)throw Error('header');
+  let units=0,sum=0;
+  const breakdown=lines.map(line=>{
+    const f=line.split('|').map(clean);
+    const [name,n,price]=f;
+    if(f.length!==3||!name||!amount(n)||amount(price)===null)throw Error('item');
+    units+=+n;sum+=n*price;
+    return {product:name+' ×'+n,quantity:+n,unitPrice:+price,amountYen:n*price};
+  });
+  if(units!==+count||sum!==+total)throw Error('totals');
+  const key='past-'+hash(JSON.stringify([date,store,receipt]));
+  const prior=state.transactions.find(t=>t.id===key);
+  if(prior&&prior.total===sum&&JSON.stringify(prior.breakdown)===JSON.stringify(breakdown))return 0;
+  if(prior||sales(state).some(r=>r.date===date&&r.category==='カード'&&(r.store===store||r.gross===sum))||
+     state.automation.pending?.some(p=>p.form?.category==='カード'&&p.form.date===date))throw Error('match');
+  state.transactions.push({id:key,requestId:key,type:'sale',category:'カード',date,store,receipt,breakdown,
+    product:'シングルまとめ売り '+units+'枚 · '+receipt,quantity:1,cardCount:units,price:sum,total:sum,
+    acquisitionCost:null,fee:null,source:'past-receipt'});
+  state.auditLog.push({mutationId:key,transactionId:key,revision:state.revision+1,kind:'past-receipt'});
+  return 1;
+}
