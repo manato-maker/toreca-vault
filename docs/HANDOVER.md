@@ -358,3 +358,7 @@ Add an owner-only itemized historical card receipt with date limit, stable recei
 ### 2026-12-18 — Verify private release 13
 
 Tested history, existing totals and calendar on the candidate before updating the same self-only Apps Script deployment. Verified one historical receipt, its unchanged sale total after physical stock registration, and the combined asset value after dated card quotes on reload. CI passed. Unconfirmed conditions remain unpriced. Version 12 is available for rollback. No Cloud Run or sharing change.
+
+### 2026-12-18 — Default single cards to mint and separate sale assessment
+
+Default current ungraded and legacy good singles to mint on read and preserve corresponding quote matches. Keep explicit damage and historical transactions. Grade at sale no longer blocks matching a mint holding. Actual sale price drives proceeds. Multi-mail bundle and 55 targeted tests passed. Owner-only candidate pending. No Cloud Run change.

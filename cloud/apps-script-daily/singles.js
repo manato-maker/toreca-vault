@@ -6,6 +6,20 @@ const yen=n=>n.toLocaleString('ja-JP')+'円';
 const cards=state=>state.inventoryLots.filter(l=>l.category==='カード'&&l.quantity>0);
 const finish=l=>l.variant||'通常';
 const priceKey=l=>JSON.stringify([clean(l.product),code(l.set),finish(l)]);
+// Normalize only current lots and their matching reference quotes.
+// Historical assessments and explicit damage stay unchanged.
+export function defaultCardGrades(state){
+  const eligible=new Set();
+  for(const lot of cards(state)){
+    if(!lot.condition||lot.condition==='良品'){
+      lot.condition='美品';
+      eligible.add(lot.id);
+    }
+  }
+  for(const q of state.marketQuotes){
+    if(eligible.has(q.lotId)&&q.category==='カード'&&(!q.condition||q.condition==='良品'))q.condition='美品';
+  }
+}
 export function stockCards(state,text,today){
   if(state.automation.cardOpening||cards(state).length||state.transactions.some(t=>t.category==='カード'&&t.source!=='past-receipt')||
     state.automation.pending?.some(p=>p.form?.category==='カード'))return 0;
@@ -17,7 +31,7 @@ export function stockCards(state,text,today){
     const id=code(set)+'|'+variant;
     if(seen.has(id))throw Error('duplicate');
     seen.add(id);
-    return {id:'card-opening-'+i,product,productKey:product,category:'カード',set,variant,quantity:+n,unitCost:cost?+cost:null,condition:'良品',source:'owner-opening'};
+    return {id:'card-opening-'+i,product,productKey:product,category:'カード',set,variant,quantity:+n,unitCost:cost?+cost:null,condition:'美品',source:'owner-opening'};
   });
   state.inventoryLots.push(...lots);
   state.automation.cardOpening=today;
@@ -33,7 +47,7 @@ export function cardQuotes(state,text,today){
     if(fields.length!==6||!valid(set)||!product||!variant||variant==='要確認'||!/^[1-9]\d{0,7}$/.test(amount)||
       !Number.isFinite(age)||age<0||age>=7*86400000||
       !/^https:\/\/(?:premium\.gamepedia\.jp\/pokeca\/card\/|(?:www\.)?cardrush-pokemon\.jp\/|(?:www\.)?kaitori-toretoku\.jp\/)[A-Za-z0-9%_.?=&+/-]+$/.test(url))throw Error('invalid quote');
-    const matches=available.filter(l=>priceKey(l)===priceKey({product,set,variant})&&l.condition==='良品'&&!l.identityNeedsReview);
+    const matches=available.filter(l=>priceKey(l)===priceKey({product,set,variant})&&l.condition==='美品'&&!l.identityNeedsReview);
     if(!matches.length)throw Error('not held');
     for(const l of matches){
       const sourceStore=url.includes('premium.gamepedia.jp/')?'カードラッシュ（攻略大百科経由）':url.includes('kaitori-toretoku.jp/')?'トレトク':'カードラッシュ';

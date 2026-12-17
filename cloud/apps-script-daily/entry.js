@@ -1,5 +1,5 @@
 import {pastReceipt,accounts,registerRefs,supplement} from './accounts.js';
-import {singlePanel,stockCards,cardQuotes} from './singles.js';
+import {defaultCardGrades,singlePanel,stockCards,cardQuotes} from './singles.js';
 import {updatePrices,pricePanel,opening} from './prices.js';
 import {emptyV2,validateState} from '../../v2/core.js';
 import {renderDashboard} from '../src/dashboard-view.js';
@@ -23,6 +23,7 @@ export function read(store, slot=store.getProperty(prefix+'head')){
   if(hash(body)!==sum)throw Error('checksum');
   const value=JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(body),'application/gzip')).getDataAsString('UTF-8'));
   validateState(value);
+  defaultCardGrades(value);
   return value;
 }
 export function save(store,state){
@@ -91,6 +92,7 @@ function page(state,opts={},message=''){
 function report(values={},message=''){
   const html=reportPage(today(),values,message)
     .replace(/<script[^>]*><\/script>/g,'')
+    .replace('内容を確認してください。注文は','シングルは指定なしで美品登録。売却時は査定結果と実際の単価を入力してください。注文は')
     .replace('端末内で読み取り','端末内で確認')
     .replace('写真は送信されません。読み取った文字は送信前に編集できます。','写真は端末内だけで表示します。文字認識非対応の機種では商品・金額を入力してください。');
   return {html:values.pendingId?html.replace('<small>内容を確認','<input type="hidden" name="pendingId" value="'+esc(values.pendingId)+'"><small>内容を確認'):html,view:'report'};
@@ -204,6 +206,10 @@ export function request(input){
         return hold(store,state,form,checked);
       }
       command=reportCommand(form);
+      if(command.category==='カード'&&command.type==='purchase'&&['','良品'].includes(command.condition))command.condition='美品';
+      // A sale grade is evidence about proceeds, not an inventory selector.
+      const grade=command.type==='sale'&&command.category==='カード'?command.condition:'';
+      if(grade==='良品')command.condition='美品';
       const id=command.requestId;
       const digest=hash(JSON.stringify(command));
       const prior=state.transactions.find(t=>t.requestId===id);
@@ -217,9 +223,13 @@ export function request(input){
           &&(!command.cardSet||plainValue(l.set).toLowerCase()===plainValue(command.cardSet).toLowerCase()));
         if(new Set(matching.map(l=>l.variant||'通常')).size>1)throw Error('ambiguous finish');
       }
-      plan=applyChatCommand(state,command);
+      plan=applyChatCommand(state,grade?{...command,condition:''}:command);
       if(plan.duplicate)return page(state,{view:'history'},'処理済みです。');
       const tx=plan.state.transactions.find(t=>t.requestId===id);
+      if(grade){
+        tx.assessment=grade==='良品'?'美品':grade;
+        tx.breakdown=[{product:'買取査定 '+tx.assessment,amountYen:tx.total}];
+      }
       tx.reportDigest=digest;
       if(target){
         tx.pendingId=target.id;
