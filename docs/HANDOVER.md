@@ -354,3 +354,7 @@ Version 12 deployed on the same owner-only Apps Script URL after testing the can
 ### 2026-12-18 — Record balanced pre-count card receipts without depleting current stock
 
 Add an owner-only itemized historical card receipt with date limit, stable receipt key, duplicate guard and count and total validation. Keep unknown cost and expenses unset. Include breakdown in annual CSV and preserve current inventory. Synthetic receipt, card, ledger and mail bundle tests passed. Pending owner-only deployment. No Cloud Run changes.
+
+### 2026-12-18 — Verify private release 13
+
+Tested history, existing totals and calendar on the candidate before updating the same self-only Apps Script deployment. Verified one historical receipt, its unchanged sale total after physical stock registration, and the combined asset value after dated card quotes on reload. CI passed. Unconfirmed conditions remain unpriced. Version 12 is available for rollback. No Cloud Run or sharing change.
