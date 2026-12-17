@@ -48,7 +48,7 @@ export function startupEvidence(records, candidate) {
 }
 
 /** A control-plane Ready flag by itself is not proof that the process actually started. */
-export function assessRelease({ service, serving, candidate, logs, revision }) {
+export function assessRelease({ service, serving, candidate, logs, revision, enableReports = false }) {
   requireEvidence(RELEASE.test(revision) && service?.metadata?.name === SERVICE, 'wrong-service-or-revision');
   const active = service.status?.traffic?.filter(x => x.percent > 0) ?? [];
   requireEvidence(active.length === 1 && active[0].percent === 100 && REVISION.test(active[0].revisionName || ''),
@@ -60,8 +60,12 @@ export function assessRelease({ service, serving, candidate, logs, revision }) {
   const startup = startupEvidence(logs, revision);
   if (startup.issues.length) return { status:'hold', reason:'startup-failure', rollback, startup };
   if (!ready(candidate) || !ready(serving)) return { status:'hold', reason:'revision-not-ready', rollback, startup };
-  if (!isDeepStrictEqual(settings(serving.spec), settings(candidate.spec)) ||
-      !isDeepStrictEqual(settings(serving.spec), settings(service.spec?.template?.spec))) {
+  const expected = settings(serving.spec);
+  if (enableReports) {
+    expected.env.TV2_ENABLE_MOBILE_REPORTS = { name:'TV2_ENABLE_MOBILE_REPORTS', value:'true' };
+  }
+  if (!isDeepStrictEqual(expected, settings(candidate.spec)) ||
+      !isDeepStrictEqual(expected, settings(service.spec?.template?.spec))) {
     return { status:'hold', reason:'runtime-settings-changed', rollback, startup };
   }
   if (!startup.listening) return { status:'hold', reason:'no-startup-evidence', rollback, startup };
@@ -98,7 +102,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       '" AND resource.labels.revision_name="'+revision+
       '" AND (log_id("run.googleapis.com/stdout") OR log_id("run.googleapis.com/stderr") OR log_id("run.googleapis.com/varlog/system"))',
       '--project='+project,'--freshness=24h','--limit=50']);
-    const result = assessRelease({service, serving, candidate, logs, revision});
+    const result = assessRelease({service, serving, candidate, logs, revision,
+      enableReports:process.env.TV2_EXPECT_MOBILE_REPORTS === 'true'});
     console.log(JSON.stringify(result));
     if (result.status === 'hold') process.exitCode = 2;
   } catch (error) {

@@ -1,3 +1,6 @@
+import { createFirestoreCommandQueue } from './firestore-command-queue.js';
+import { parseReport, reportPage, submitReport } from './mobile-report.js';
+import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createFirestoreStore } from './firestore-store.js';
@@ -18,7 +21,57 @@ function reply(response, status, content, contentType = 'text/plain; charset=utf
   response.end(content);
 }
 
-export function createDashboardServer({ store, verifyIap, now = () => new Date(), handoverDocId = '' }) {
+const receiptFiles = new Map([
+  ['reader.js','./receipt-reader.js'],
+  ['tesseract.min.js','../node_modules/tesseract.js/dist/tesseract.min.js'],
+  ['worker.min.js','../node_modules/tesseract.js/dist/worker.min.js'],
+  ['core.js','../node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js'],
+  ['jpn.traineddata.gz','../node_modules/@tesseract.js-data/jpn/4.0.0_best_int/jpn.traineddata.gz']
+]);
+async function receiptFile(response,name) {
+  const bytes = await readFile(new URL(receiptFiles.get(name),import.meta.url));
+  response.writeHead(200, { ...securityHeaders, 'content-type':name.endsWith('.js') ? 'text/javascript' : 'application/octet-stream',
+    'content-security-policy':"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'",
+    'cache-control':'private, max-age=86400' });
+  response.end(bytes);
+}
+
+function reportResponse(response, html) {
+  response.writeHead(200, { ...securityHeaders, 'referrer-policy':'same-origin', 'content-type':'text/html; charset=utf-8',
+    'content-security-policy':securityHeaders['content-security-policy'].replace("form-action 'none'", "form-action 'self'; script-src 'self'; worker-src 'self'") });
+  response.end(html);
+}
+
+async function handleReport(request, response, store, reportQueue, reportOrigin, now) {
+  const today = new Date(now().getTime() + 9 * 3600_000).toISOString().slice(0,10);
+  if (request.method === 'GET') return reportResponse(response,reportPage(today));
+  if (request.headers.origin !== reportOrigin || request.headers.host !== new URL(reportOrigin).host ||
+    request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') return reply(response,403,'Forbidden');
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > 24000) return reply(response,413,'Too large');
+    chunks.push(chunk);
+  }
+  const form = Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString()));
+  if (form.action === 'preview') {
+    const fields = parseReport(form.text,today,form.fromPhoto === 'yes');
+    return reportResponse(response,reportPage(today,fields,fields.multiple ? '商品を1つずつ入力してください。' : 'まだ登録していません。'));
+  }
+  if (form.action !== 'submit') return reply(response,400,'Invalid request');
+  const snapshot = await store.read();
+  if (!snapshot?.payload) return reply(response,503,'Staging data is not initialized');
+  try {
+    const result = await submitReport(reportQueue,snapshot.payload,form);
+    return reportResponse(response,reportPage(today,form,result));
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    return reportResponse(response,reportPage(today,form,'入力内容を確認してください。売却は売却先と単価が必要です。'));
+  }
+}
+
+export function createDashboardServer({ store, reportQueue = null, reportOrigin = '', verifyIap, now = () => new Date(), handoverDocId = '' }) {
   if (typeof store?.read !== 'function') throw new TypeError('read-only store is required');
   if (typeof verifyIap !== 'function') throw new TypeError('signed IAP verifier is required');
 
@@ -26,18 +79,24 @@ export function createDashboardServer({ store, verifyIap, now = () => new Date()
     let url;
     try { url = new URL(request.url || '/', 'http://localhost'); }
     catch { return reply(response, 400, 'Invalid URL'); }
-    if (url.pathname !== '/' && url.pathname !== '/app') return reply(response, 404, 'Not found');
-    if (request.method !== 'GET' && request.method !== 'HEAD') return reply(response, 405, 'Method not allowed');
+    const reporting = Boolean(reportQueue && reportOrigin);
+    const report = reporting && url.pathname === '/app/report';
+    const asset = reporting && request.method === 'GET' && url.pathname.startsWith('/app/receipt/')
+      ? url.pathname.slice('/app/receipt/'.length) : '';
+    if (!receiptFiles.has(asset) && !report && url.pathname !== '/' && url.pathname !== '/app') return reply(response, 404, 'Not found');
+    if (request.method !== 'GET' && (report ? request.method !== 'POST' : request.method !== 'HEAD')) return reply(response, 405, 'Method not allowed');
     if (!request.headers['x-goog-iap-jwt-assertion']) return reply(response, 401, 'Google login required');
     let allowed = false;
     try { allowed = await verifyIap(request); }
     catch { allowed = false; }
     if (!allowed) return reply(response, 403, 'Access denied');
     try {
+      if (receiptFiles.has(asset)) return await receiptFile(response,asset);
+      if (report) return await handleReport(request,response,store,reportQueue,reportOrigin,now);
       const snapshot = await store.read();
       if (!snapshot?.payload) return reply(response, 503, 'Staging data is not initialized');
       const html = renderDashboard(snapshot.payload, snapshot.revision, url.searchParams.get('month') || '', now(), url.searchParams.get('type') || 'all', handoverDocId, {
-        calendarOnly: url.searchParams.get('view') === 'calendar', selectedDate: url.searchParams.get('date') || ''
+        reporting, calendarOnly: url.searchParams.get('view') === 'calendar', selectedDate: url.searchParams.get('date') || ''
       });
       if (request.method === 'HEAD') {
         response.writeHead(200, { ...securityHeaders, 'content-type': 'text/html; charset=utf-8' });
@@ -76,10 +135,17 @@ export async function startDashboard() {
     throw new DashboardStartupError('iap-configuration');
   }
 
-  let store;
+  let store, reportQueue;
+  const binding = /^\/projects\/(\d+)\/locations\/asia-northeast1\/services\/toreca-vault-ui-staging$/.exec(process.env.TV2_DASHBOARD_IAP_AUDIENCE);
+  const reportOrigin = binding ? 'https://toreca-vault-ui-staging-' + binding[1] + '.asia-northeast1.run.app' : '';
   try {
     const { Firestore } = await import('@google-cloud/firestore');
-    store = createFirestoreStore(new Firestore({ projectId }), documentPath);
+    const db = new Firestore({ projectId });
+    store = createFirestoreStore(db, documentPath);
+    if (process.env.TV2_ENABLE_MOBILE_REPORTS === 'true') {
+      if (!reportOrigin || process.env.K_SERVICE !== 'toreca-vault-ui-staging') throw new Error('unexpected service');
+      reportQueue = createFirestoreCommandQueue(db);
+    }
   } catch {
     throw new DashboardStartupError('firestore-initialization');
   }
@@ -87,7 +153,7 @@ export async function startDashboard() {
   if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
     throw new DashboardStartupError('invalid-port');
   }
-  const server = createDashboardServer({ store, verifyIap, handoverDocId: process.env.TV2_HANDOVER_DOC_ID || '' });
+  const server = createDashboardServer({ store, reportQueue, reportOrigin, verifyIap, handoverDocId: process.env.TV2_HANDOVER_DOC_ID || '' });
   await new Promise((resolve, reject) => {
     const onError = () => reject(new DashboardStartupError('port-listen'));
     server.once('error', onError);

@@ -201,3 +201,20 @@ Added a read-only dashboard release preflight for an authorized Cloud Run operat
 ## 2026-12-15 JST — Confirm the current dashboard URL was updated
 
 The initial release candidate did not start because the existing service lacked the now-required staging project binding. The failed traffic request left the earlier revision serving all traffic; its rejected desired target was reset to that serving revision before another deployment. The owner reused the identical tested dashboard image, added only the required staging project binding, and staged the corrected revision at zero default traffic with the deployment health check. The owner opened the tagged calendar on Android after Google login and confirmed that the schedule rendered. The normal staging UI was then verified at 100% traffic on the corrected revision. The API/worker, Scheduler, and existing intake and inventory records were not changed. The reported receipts still require live intake and inventory reconciliation. The operation stayed within the confirmed free trial without upgrading billing.
+
+## 2026-12-17 JST — Continue the existing staging calendar and daily reports
+
+Based on the saved LivePocket branch above the reviewed foundation. Keep
+notification dates distinct from announcement dates, handle partial notices
+and inline deadlines, and exercise scheduled Gmail through the real queue
+and worker against an emulator with synthetic messages. Add an opt-in
+IAP-protected mobile form with local Japanese receipt OCR, duplicate checks
+before enqueue and at application, household summaries, gross sales,
+unconfirmed costs/fees and a separate shrink-removal transition. The source
+release and dashboard preflight require explicit candidate settings.
+Local tests passed for the available Node suite, Firestore emulator, Python
+diagnostics and a mobile-width Chromium smoke check with simulated identity.
+OCR needs owner review. Existing staging remains unchanged. Cloud release,
+live Google authentication for the candidate, OAuth, Scheduler, pending
+receipt reconciliation and canonical readback are outstanding. See
+docs/LIVEPOCKET_INTAKE.md for the release and rollback checks.

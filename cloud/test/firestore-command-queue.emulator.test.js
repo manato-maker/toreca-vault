@@ -215,3 +215,87 @@ test('Firestore defers a linked opening without spending an attempt until its pu
       await db.terminate();
     }
   });
+
+test('scheduled mail and signed mobile reports survive replay and fresh reads', { skip: skipReason }, async () => {
+  const { Firestore } = await import('@google-cloud/firestore');
+  const { createCommandBatchWorker } = await import('../src/command-batch-worker.js');
+  const { createLivePocketGmailTick } = await import('../src/livepocket-gmail-runtime.js');
+  const { createFirestoreSchedulerHeartbeatStore } = await import('../src/scheduler-heartbeat.js');
+  const db = new Firestore({ projectId:'demo-toreca-vault' });
+  const path = 'dailyTests/' + randomUUID();
+  const queue = createFirestoreCommandQueue(db, path + '/commands');
+  const store = createFirestoreStore(db, path);
+  const worker = createCommandBatchWorker({ queue, store });
+  const scheduledAt = new Date('2026-12-17T00:00:00Z');
+  let server;
+  try {
+    await store.initializeFromSnapshot(emptyV2());
+    const tick = createLivePocketGmailTick({
+      db, documentPath:path, commandQueue:queue, clock:() => +scheduledAt + 3600000,
+      heartbeatStore:createFirestoreSchedulerHeartbeatStore(db, path + '/heartbeat/current'),
+      getAccessToken:async () => 'fixture',
+      fetchImpl:async url => {
+        const query = new URL(url).searchParams.get('q');
+        if (query) {
+          assert.match(query,/from:noreply@livepocket.jp/);
+          return Response.json({ messages:[{ id:'result' },{ id:'application' }] });
+        }
+        const id = new URL(url).pathname.split('/').at(-1);
+        const result = id === 'result';
+        const text = 'イベント名：ポケカ抽選販売（テスト品）\n会場：架空店\n申込番号：1000000001\n' +
+          (result ? '当選となりました。' : '当選発表予定日：2026年12月17日');
+        return Response.json({ id, internalDate:String(+scheduledAt - (result ? 60000 : 86400000)),
+          payload:{ mimeType:'text/plain',body:{ data:Buffer.from(text).toString('base64url') },headers:[
+            { name:'Subject',value:'[LivePocket]' + (result ? '抽選結果' : '抽選申込完了') + 'のお知らせ（1000000001）' },
+            { name:'From',value:'noreply@livepocket.jp' },
+            { name:'Authentication-Results',value:'mx.google.com; dmarc=pass header.from=livepocket.jp' }
+          ] } });
+      }
+    });
+    for (const time of [scheduledAt, new Date(+scheduledAt + 3600000)]) {
+      const run = await tick({ scheduledAt:time,triggeredAt:time });
+      assert.equal(run.failedJobCount,0,JSON.stringify(run));
+    }
+    assert.equal((await worker({ scheduledAt })).done,2);
+    const initial = (await store.read()).payload;
+    assert.deepEqual(initial.lotteries.map(l => [l.status,l.resultDate]),[['当選','2026-12-17']]);
+    assert.equal(initial.inventoryLots.length,0);
+    assert.equal(initial.transactions.length,0);
+
+    // Bind to an OS-assigned port before constructing the exact allowed origin.
+    const { createServer } = await import('node:http');
+    server = createServer();
+    await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    const dashboard = createDashboardServer({ store, reportQueue:queue, reportOrigin:origin,
+      verifyIap:async req => req.headers['x-goog-iap-jwt-assertion'] === 'fixture' });
+    server.on('request',dashboard.listeners('request')[0]);
+    const headers = { 'x-goog-iap-jwt-assertion':'fixture', origin };
+    const post = (fields, h=headers) => fetch(origin+'/app/report',{ method:'POST',headers:h,body:new URLSearchParams(fields) });
+    const form = { action:'submit', kind:'受取', product:'商品A', store:'架空店', date:'2026-12-17',
+      quantity:'3', category:'BOX', condition:'あり', price:'1000', fee:'', cardSet:'', separate:'' };
+    assert.equal((await post(form,{})).status,401);
+    assert.equal((await post(form,{...headers,origin:'https://other.invalid'})).status,403);
+    assert.match(await (await post({...form,kind:'注文'})).text(),/注文だけでは登録しません/);
+    assert.equal((await queue.listPending()).length,0);
+    const calendar = await (await fetch(origin+'/app?view=calendar&month=2026-12',{headers})).text();
+    assert.match(calendar,/テスト品.*架空店.*当選/);
+    for (const fields of [form,{...form,kind:'売却',quantity:'1',price:'2300',fee:'100'}]) {
+      const replies = await Promise.all([post(fields),post(fields)]);
+      for (const response of replies) assert.match(await response.text(),/受付しました|受付済み/);
+      assert.equal((await worker({ scheduledAt })).done,1);
+      assert.match(await (await post(fields)).text(),/受付済み/);
+      assert.equal((await worker({ scheduledAt })).processedCount,0);
+    }
+    const saved = (await createFirestoreStore(db,path).read()).payload;
+    assert.deepEqual(saved.inventoryLots.map(l => l.quantity),[2]);
+    assert.deepEqual(saved.transactions.map(t => [t.type,t.total]),[['purchase',3000],['sale',2300]]);
+    const html = await (await fetch(origin+'/app',{headers})).text();
+    assert.match(html,/売上合計.*2,300/);
+    assert.match(html,/確定利益 [￥¥]1,200/);
+  } finally {
+    server?.close();
+    await db.recursiveDelete(db.doc(path));
+    await db.terminate();
+  }
+});

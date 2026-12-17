@@ -35,7 +35,7 @@ export function parseLivePocketLottery({ from = '', authenticated = false, inter
   const classification = { kind };
   const applicationId = unique(plain, /^申込番号\s*:\s*(\d{8,16})\s*$/gm);
   const store = unique(plain, /^会場\s*:\s*([^\n]+)$/gm).replace(/\s*\([^()]*[都道府県]\)\s*$/, '').trim();
-  const title = event.replace(/^【[^】]+】\s*/, '').replace(/^(?:ポケカ|ポケモンカード)?\s*抽選販売\s*\((.*)\)$/, '$1').trim();
+  const title = event.replace(/^【[^】]+】\s*/, '').replace(/^(?:ポケカ|ポケモンカード)?\s*抽選販売\s*[(「](.*)[)」]$/, '$1').trim();
   const review = { classification, identity: { status: 'review', reasonCode: 'livepocket-evidence-incomplete' } };
   const millis = /^\d{12,14}$/.test(String(internalDate)) ? Number(internalDate) : NaN;
   if (!applicationId || header[2] !== applicationId || !title || title.length > 200 || !store || store.length > 120
@@ -48,19 +48,37 @@ export function parseLivePocketLottery({ from = '', authenticated = false, inter
   const window = dates(unique(plain, /^イベント開催日\s*:\s*([^\n]+)$/gm));
   if (!window) return review;
   const sale = window.length ? { saleStart: window[0], saleEnd: window.at(-1) } : {};
+  const deadlines = {};
+  for (const [key, pattern] of [
+    ['receiveDeadline', /^(?:受取|受け取り|引換)期限[ \t]*:[ \t]*([^\n]+)$/gm],
+    ['purchaseDeadline', /^購入期限[ \t]*:[ \t]*([^\n]+)$/gm]
+  ]) {
+    const days = dates(unique(plain, pattern));
+    if (days?.length) deadlines[key] = days.at(-1);
+  }
   let command;
   if (kind === 'application') {
     const announced = unique(plain, /^当選発表予定日\s*:\s*([^\n]+)$/gm);
-    const days = dates(announced);
-    if (!days || (!days.length && !/^(?:販売開始までに告知|未定)$/.test(announced))) return review;
-    command = { type: 'lottery', title, store, status: '応募済', applicationDate: jstDate, livePocketKey, ...sale,
+    // Resolve a yearless notice only within an explicit, single-year
+    // application-to-sale interval. Keep vague notices off the date grid.
+    const year = jstDate.slice(0, 4);
+    const short = /^\d{1,2}[月/.-]\s*\d{1,2}/.test(announced);
+    const bounded = short && sale.saleStart?.startsWith(year + '-');
+    let days = short && !bounded ? [] : dates(bounded ? year + '/' + announced : announced);
+    if (bounded && days && (days[0] < jstDate || days.at(-1) > sale.saleStart)) days = [];
+    const hint = /^(?:\d{1,2}月(?:上|中|下)旬|\d{1,2}[月/]\d{1,2}(?:日)?(?:[~〜]\d{1,2}[月/]\d{1,2}日?)?)$/.test(announced)
+      ? announced : '';
+    if (!days && /20\d{2}[年/.-]/.test(announced)) return review;
+    days ??= [];
+    command = { type: 'lottery', title, store, status: '応募済', applicationDate: jstDate, livePocketKey, ...deadlines, ...sale,
+      ...(!days.length && hint ? { announcementHint: hint } : {}),
       ...(days.length ? { resultDate: days[0], ...(days[1] ? { resultDateEnd: days[1] } :
-        /[〜~～以降]/.test(announced) ? { resultDateOpenEnded: 'yes' } : {}) } : {}) };
+        /(?:[〜~～]|以降)/.test(announced) ? { resultDateOpenEnded: 'yes' } : {}) } : {}) };
   } else {
     const loss = /落選(?:となりました|しました|のお知らせ)/.test(plain);
     const win = /(?:ご?当選)(?:となりました|しました|いたしました|おめでとうございます)/.test(plain);
     if (loss === win) return review;
-    command = { type: 'lottery-result-exact', title, store, status: loss ? '落選' : '当選', resultDate: jstDate, livePocketKey, ...sale };
+    command = { type: 'lottery-result-exact', title, store, status: loss ? '落選' : '当選', resultDate: jstDate, livePocketKey, ...deadlines, ...sale };
   }
   return { classification, identity, draft: { command, businessEventIdentity } };
 }

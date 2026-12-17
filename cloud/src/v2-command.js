@@ -79,11 +79,12 @@ function applyPurchase(state, command, requestId, mutationId) {
   const store = String(command.store || '').trim();
   const date = commandDate(command);
   const quantity = Number(command.quantity);
-  const enteredCost = Number(command.unitCost ?? command.price);
+  const rawCost = command.unitCost ?? command.price;
+  const enteredCost = rawCost == null || String(rawCost).trim() === '' ? null : Number(rawCost);
   const openingBox = String(command.openingBoxProduct || '').trim();
   const cardSet = String(command.cardSet || command.cardCode || '').trim();
   if (!product || !CATEGORIES.has(category) || !Number.isSafeInteger(quantity) || quantity <= 0) throw new TypeError('invalid purchase fields');
-  if (!Number.isFinite(enteredCost) || enteredCost < 0) throw new TypeError('purchase unitCost must be explicit and non-negative');
+  if (enteredCost === null ? command.costUnknown !== true : !Number.isFinite(enteredCost) || enteredCost < 0) throw new TypeError('purchase unitCost must be explicit and non-negative');
   if (openingBox && (category !== 'カード' || quantity !== 1 || !cardSet)) throw new TypeError('opened-box card fields are incomplete');
   if (openingBox && enteredCost !== 0) throw new TypeError('a single acquired from an opened box must have zero cost');
 
@@ -124,7 +125,7 @@ function applyPurchase(state, command, requestId, mutationId) {
     actualUnitCost = 0;
   }
 
-  const total = actualUnitCost * quantity;
+  const total = actualUnitCost === null ? null : actualUnitCost * quantity;
   const tx = {
     id: purchaseId, type: 'purchase', product, productKey: product, category, condition,
     set: category === 'カード' ? cardSet : '', quantity, price: actualUnitCost, total,
@@ -238,8 +239,8 @@ function applySale(state, command, requestId, mutationId) {
   const date = commandDate(command);
   const quantity = Number(command.quantity);
   const unitPrice = Number(command.unitPrice ?? command.price);
-  const fee = Number(command.fee || 0);
-  if (!product || !store || !CATEGORIES.has(category) || !Number.isSafeInteger(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice <= 0 || !Number.isFinite(fee) || fee < 0) {
+  const fee = command.fee == null || String(command.fee).trim() === '' ? null : Number(command.fee);
+  if (!product || !store || !CATEGORIES.has(category) || !Number.isSafeInteger(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice <= 0 || (fee !== null && (!Number.isFinite(fee) || fee < 0))) {
     throw new TypeError('invalid sale fields');
   }
   const id = `chat-sale-${requestId}`;
@@ -249,9 +250,12 @@ function applySale(state, command, requestId, mutationId) {
   }
   const productKey = norm(product);
   const candidates = state.inventoryLots.filter((lot) => qty(lot) > 0 && lot.category === category && norm(lot.productKey || lot.product) === productKey);
-  const eligible = condition ? candidates.filter((lot) => String(lot.condition || '') === condition) : candidates;
+  const normalizeCondition = value => category === 'BOX' ? String(value || '').replace(/^シュリンク/, '') : String(value || '');
+  const eligible = candidates.filter(lot => (!condition || normalizeCondition(lot.condition) === normalizeCondition(condition))
+    && (!command.cardSet || norm(lot.set) === norm(command.cardSet)));
+  if (category === 'カード' && new Set(eligible.map(lot => norm(lot.set))).size > 1) throw new Error('ambiguous card set');
   if (condition && !eligible.length) throw new Error('sale inventory was not found');
-  if (!condition && new Set(eligible.map((lot) => String(lot.condition || ''))).size > 1) throw new Error('inventory condition is ambiguous');
+  if (!condition && new Set(eligible.map((lot) => normalizeCondition(lot.condition))).size > 1) throw new Error('inventory condition is ambiguous');
   if (!eligible.length) throw new Error('sale inventory was not found');
   const next = clone(state);
   const lotIds = new Set(eligible.map((lot) => lot.id));
@@ -265,6 +269,29 @@ function applySale(state, command, requestId, mutationId) {
   next.transactions.push(tx);
   finishMutation(next, mutationId, [id]);
   return { state: next, duplicate: false, mutationId, transactionIds: [id] };
+}
+
+function removeShrink(state, command, requestId, mutationId) {
+  const date = commandDate(command);
+  const product = String(command.product || '').trim();
+  const quantity = Number(command.quantity);
+  if (!product || !Number.isSafeInteger(quantity) || quantity <= 0) throw new TypeError('invalid shrink removal');
+  const next = clone(state);
+  const boxes = next.inventoryLots.filter(l => l.category === 'BOX' && l.condition === 'あり'
+    && norm(l.productKey || l.product) === norm(product) && (!command.store || norm(l.store) === norm(command.store)));
+  if (boxes.length !== 1) throw new Error('ambiguous or absent shrink source');
+  const lot = boxes[0];
+  if (qty(lot) < quantity) throw new Error('insufficient inventory');
+  if (qty(lot) === quantity) lot.condition = 'なし';
+  else {
+    lot.quantity -= quantity;
+    next.inventoryLots.push({ ...lot, id: 'unwrapped-' + requestId, quantity, condition:'なし' });
+  }
+  const id = 'condition-' + requestId;
+  next.transactions.push({ id, type:'condition-change', product, category:'BOX', quantity, date,
+    condition:'なし', store:lot.store || '', requestId, source:'chat' });
+  finishMutation(next, mutationId, [id]);
+  return { state:next, duplicate:false, mutationId, transactionIds:[id] };
 }
 
 function applyBoxOpening(state, command, requestId, mutationId) {
@@ -285,7 +312,8 @@ function applyBoxOpening(state, command, requestId, mutationId) {
   let candidates = state.inventoryLots.filter((lot) =>
     qty(lot) > 0 && lot.category === 'BOX'
       && norm(lot.productKey || lot.product) === norm(product));
-  if (condition) candidates = candidates.filter((lot) => String(lot.condition || '') === condition);
+  if (condition) candidates = candidates.filter((lot) =>
+    String(lot.condition || '').replace(/^シュリンク/,'') === condition.replace(/^シュリンク/,''));
   if (store) candidates = candidates.filter((lot) => norm(lot.store) === norm(store));
   if (!candidates.length) throw new Error('box inventory was not found');
 
@@ -390,7 +418,7 @@ function applyAggregateSale(state, command, requestId, mutationId) {
   const enteredUnitPrice = command.unitPrice ?? command.price;
   const unitPrice = enteredUnitPrice == null ? Number(enteredTotal) / quantity : Number(enteredUnitPrice);
   const total = enteredTotal == null ? Math.round(unitPrice * quantity) : Number(enteredTotal);
-  const fee = Number(command.fee || 0);
+  const fee = command.fee == null || String(command.fee).trim() === '' ? null : Number(command.fee);
   const breakdown = Array.isArray(command.breakdown) ? command.breakdown.map((entry) => ({
     product: String(entry?.product || '').trim(),
     amountYen: Number(entry?.amountYen),
@@ -398,7 +426,7 @@ function applyAggregateSale(state, command, requestId, mutationId) {
   })) : [];
   if (!product || !store || !CATEGORIES.has(category) || !Number.isSafeInteger(quantity) || quantity <= 0
     || !Number.isSafeInteger(total) || total <= 0 || !Number.isFinite(unitPrice) || unitPrice <= 0
-    || !Number.isFinite(fee) || fee < 0 || Math.round(unitPrice * quantity) !== total
+    || (fee !== null && (!Number.isFinite(fee) || fee < 0)) || Math.round(unitPrice * quantity) !== total
     || breakdown.some((entry) => !entry.product || !Number.isSafeInteger(entry.amountYen) || entry.amountYen < 0
       || (entry.quantity !== null && (!Number.isSafeInteger(entry.quantity) || entry.quantity <= 0)))
     || (breakdown.length && breakdown.reduce((sum, entry) => sum + entry.amountYen, 0) !== total)) {
@@ -471,7 +499,7 @@ function applyLivePocketLottery(state, command, mutationId, now) {
   const applicationDate = isResult ? '' : commandDate(command, 'applicationDate');
   if (!/^lottery:v1:[a-f0-9]{64}$/.test(livePocketKey) || !title || title.length > 200 || !store || store.length > 120
     || !(isResult ? ['当選', '落選'].includes(command.status) && isoDate(resultDate) : command.status === '応募済')
-    || [resultDate, resultDateEnd, saleStart, saleEnd].some(value => value && !isoDate(value))
+    || [resultDate, resultDateEnd, saleStart, saleEnd, command.receiveDeadline, command.purchaseDeadline].some(value => value && !isoDate(value))
     || Boolean(saleStart) !== Boolean(saleEnd) || saleStart > saleEnd
     || (resultDateEnd && (!resultDate || resultDateEnd < resultDate))
     || (resultDateOpenEnded && (resultDateOpenEnded !== 'yes' || !resultDate || resultDateEnd))
@@ -485,7 +513,8 @@ function applyLivePocketLottery(state, command, mutationId, now) {
     // Do not create a second record when a prior hand-entered entry might be this application.
     const legacy = next.lotteries.some(item => !String(item.id || '').startsWith('livepocket-') &&
       norm(item.store) === norm(store) && norm(item.title || item.product) === norm(title) &&
-      (!item.resultDate || !resultDate || String(item.resultDate).slice(0, 10) === resultDate));
+      (!item.resultDate || !resultDate || (isResult && !item.applicationDate) ||
+        (String(item.resultDate).slice(0, 10) >= resultDate && String(item.resultDate).slice(0, 10) <= (resultDateEnd || resultDate))));
     if (legacy) throw Object.assign(new Error('possible preexisting LivePocket application'), { reasonCode: 'ambiguous-target' });
     row = { id, title, store, source: 'livepocket', status: '応募済', receiptStatus: '対象外', createdAt: new Date(now).toISOString() };
     next.lotteries.push(row);
@@ -502,14 +531,17 @@ function applyLivePocketLottery(state, command, mutationId, now) {
       row.status = command.status;
       row.receiptStatus = command.status === '当選' ? '未受取' : '対象外';
     }
-    row.resultDate = resultDate;
-    delete row.resultDateEnd;
-    delete row.resultDateOpenEnded;
+    row.notifiedDate = resultDate;
+    row.resultDate ??= '';
   } else {
     row.applicationDate = applicationDate;
-    if (row.status === '応募済') Object.assign(row, { resultDate, resultDateEnd, resultDateOpenEnded });
+    Object.assign(row, { resultDate, resultDateEnd, resultDateOpenEnded });
+    if (command.announcementHint) row.announcementHint = command.announcementHint;
   }
-  if (saleStart) Object.assign(row, { saleStart, saleEnd });
+  // A late application must not replace the confirmed pickup terms.
+  for (const key of ['saleStart', 'saleEnd', 'receiveDeadline', 'purchaseDeadline']) {
+    if (command[key] && (isResult || !row[key])) row[key] = command[key];
+  }
   row.updatedAt = new Date(now).toISOString();
   finishMutation(next, mutationId, []);
   return { state: next, duplicate: false, mutationId, lotteryIds: [id] };
@@ -888,10 +920,28 @@ export function applyChatCommand(currentState, command, { now = Date.now(), allo
   if (['lottery', 'lottery-result-exact'].includes(type) && Object.hasOwn(command, 'livePocketKey')) {
     return applyLivePocketLottery(currentState, command, mutationId, now);
   }
+  // Recheck against the latest snapshot in the worker. A second source
+  // may have settled after preview, including during a CAS retry.
+  if (['purchase','sale','open-box','open-packs','remove-shrink'].includes(type)) {
+    const mobile = requestId.startsWith('mobile:');
+    const historyType = type.startsWith('open-') ? 'opening' : type === 'remove-shrink' ? 'condition-change' : type;
+    const category = type === 'open-packs' || command.category === 'PACK' ? 'パック'
+      : type === 'open-box' || type === 'remove-shrink' ? 'BOX' : command.category;
+    const store = norm(command.store || command.soldTo);
+    const similar = currentState.transactions.some(t =>
+      (mobile || String(t.requestId || '').startsWith('mobile:')) &&
+      t.type === historyType && t.date === command.date && t.category === category &&
+      norm(t.product || t.productKey) === norm(command.product) && Number(t.quantity) === Number(command.quantity) &&
+      (!store || !norm(t.store || t.soldTo) || norm(t.store || t.soldTo) === store));
+    if (similar && !(mobile && command.separateReport === true)) {
+      throw Object.assign(new TypeError('ambiguous matching report'), { reasonCode:'report-match' });
+    }
+  }
   switch (type) {
     case 'purchase': return applyPurchase(currentState, command, requestId, mutationId);
     case 'inventory-count': return applyInventoryCount(currentState, command, requestId, mutationId);
     case 'sale': return applySale(currentState, command, requestId, mutationId);
+    case 'remove-shrink': return removeShrink(currentState, command, requestId, mutationId);
     case 'open-box': return applyBoxOpening(currentState, command, requestId, mutationId);
     case 'sale-aggregate': return applyAggregateSale(currentState, command, requestId, mutationId);
     case 'open-packs': return applyOpening(currentState, command, requestId, mutationId);

@@ -3,8 +3,8 @@ import { createLotteryBusinessEventKey } from './business-event-identity.js';
 
 const KIND_TO_COMMAND = new Map([['application', 'lottery'], ['result', 'lottery-result-exact'], ['receipt', 'lottery-receipt']]);
 const COMMAND_FIELDS = new Map([
-  ['application', new Set(['type', 'title', 'product', 'store', 'status', 'applicationDate', 'deadline', 'resultDate', 'receiveDeadline', 'owner', 'evidenceType', 'livePocketKey', 'saleStart', 'saleEnd', 'resultDateEnd', 'resultDateOpenEnded'])],
-  ['result', new Set(['type', 'title', 'product', 'store', 'owner', 'status', 'resultDate', 'receiveDeadline', 'livePocketKey', 'saleStart', 'saleEnd'])],
+  ['application', new Set(['type', 'title', 'product', 'store', 'status', 'applicationDate', 'deadline', 'resultDate', 'receiveDeadline', 'owner', 'evidenceType', 'livePocketKey', 'purchaseDeadline', 'saleStart', 'saleEnd', 'resultDateEnd', 'resultDateOpenEnded', 'announcementHint'])],
+  ['result', new Set(['type', 'title', 'product', 'store', 'owner', 'status', 'resultDate', 'receiveDeadline', 'livePocketKey', 'purchaseDeadline', 'saleStart', 'saleEnd'])],
   ['receipt', new Set(['type', 'title', 'product', 'store', 'owner', 'receivedDate', 'date'])]
 ]);
 const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) && !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`)) && new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value;
@@ -19,9 +19,10 @@ function validCommand(kind, draft) {
   const allowedFields = COMMAND_FIELDS.get(kind);
   if (Object.keys(draft).some((field) => !allowedFields.has(field))) return false;
   if (Object.entries(draft).some(([field, value]) => typeof value !== 'string' || value.length > (field === 'title' || field === 'product' ? 200 : 120) || /[\u0000-\u001f\u007f]/.test(value))) return false;
-  const liveFields = ['saleStart', 'saleEnd', 'resultDateEnd', 'resultDateOpenEnded'];
+  const liveFields = ['announcementHint', 'purchaseDeadline', 'saleStart', 'saleEnd', 'resultDateEnd', 'resultDateOpenEnded'];
   if (draft.livePocketKey || liveFields.some(field => Object.hasOwn(draft, field))) {
     if (!/^lottery:v1:[a-f0-9]{64}$/.test(draft.livePocketKey || '')) return false;
+    if (draft.purchaseDeadline && !isDate(draft.purchaseDeadline)) return false;
     if (Boolean(draft.saleStart) !== Boolean(draft.saleEnd) ||
       (draft.saleStart && (!isDate(draft.saleStart) || !isDate(draft.saleEnd) || draft.saleStart > draft.saleEnd))) return false;
     if (draft.resultDateEnd && (!isDate(draft.resultDateEnd) || !isDate(draft.resultDate) || draft.resultDateEnd < draft.resultDate)) return false;

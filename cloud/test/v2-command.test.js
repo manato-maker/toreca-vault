@@ -22,7 +22,7 @@ test('purchase uses explicit actual unit cost and an exact resend does not add c
 
 test('sale consumes FIFO inventory, preserves cost basis, and calculates realized profit', () => {
   let state = run(emptyV2(), { type: 'purchase', requestId: 'p-1', product: 'MEGAドリームex', category: 'BOX', condition: 'あり', quantity: 1, unitCost: 34300, date: '2026-10-01', store: '店' }).state;
-  const sale = run(state, { type: 'sale', requestId: 's-1', product: 'MEGAドリームex', category: 'BOX', condition: 'あり', quantity: 1, unitPrice: 55300, date: '2026-11-01', store: '買取店' });
+  const sale = run(state, { type: 'sale', requestId: 's-1', product: 'MEGAドリームex', category: 'BOX', condition: 'あり', quantity: 1, unitPrice: 55300, fee: 0, date: '2026-11-01', store: '買取店' });
   state = sale.state;
   assert.equal(state.inventoryLots.length, 0);
   assert.equal(state.transactions.at(-1).acquisitionCost, 34300);

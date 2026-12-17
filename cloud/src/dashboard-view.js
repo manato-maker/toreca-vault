@@ -59,14 +59,15 @@ function eventsFor(lotteries) {
     for (const day of announcements) {
       events.push({ date:day, kind:RESULT_KIND, label, store, status,
         pickupDeadline:day === finalDate ? pickup : '', received, receivedDate,
-        announcementEnd: status === '応募済' ? calendarDate(lottery.resultDateEnd) : '',
-        announcementOpenEnded: status === '応募済' && lottery.resultDateOpenEnded === 'yes',
+        source:lottery.source, purchaseDeadline: status !== '落選' && !received ? calendarDate(lottery.purchaseDeadline) : '',
+        announcementEnd: status === '応募済' || lottery.source === 'livepocket' ? calendarDate(lottery.resultDateEnd) : '',
+        announcementOpenEnded: (status === '応募済' || lottery.source === 'livepocket') && lottery.resultDateOpenEnded === 'yes',
         saleStart: status !== '落選' && !received ? calendarDate(lottery.saleStart) : '',
         saleEnd: status !== '落選' && !received ? calendarDate(lottery.saleEnd) : '' });
     }
     // A known deadline is still actionable if the announcement date is absent.
     // Never invent an announcement date or put the same pickup on a second day.
-    if (pickup && !announcements.length) events.push({ date:pickup, kind:'受取期限（発表日未登録）', label, store, status });
+    if (pickup && lottery.source !== 'livepocket' && !announcements.length) events.push({ date:pickup, kind:'受取期限（発表日未登録）', label, store, status });
   }
   return events.sort((a,b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
 }
@@ -136,12 +137,13 @@ function inventoryCard(lot, picked, offers = [], singleOffers = []) {
       }).join('') + '</div>' : '';
   return '<div class="stock-row"><div class="stock-main"><div class="stock-name">' + esc(displayProductName) +
     '</div><div class="stock-meta"><span class="pill">' + esc(c) + '</span>' + (lot.condition ? '<span>' + esc(lot.condition) + '</span>' : '') +
+    (lot.set ? '<span>' + esc(lot.set) + '</span>' : '') +
     (lot.acquiredAt ? '<span>' + esc(date(lot.acquiredAt)) + '</span>' : '') + '</div>' + shopOffers + '</div>' +
     '<div class="stock-money"><b>' + esc(n) + '点</b><span>' + esc(priceLabel) + ' / 点</span><small>' + source + evidence + link +
     (known(lot.unitCost) ? ' · 原価 ' + esc(money(lot.unitCost)) : ' · 原価未設定') + '</small></div></div>';
 }
 
-export function renderDashboard(snapshot, revision, monthOverride = '', now = new Date(), historyType = 'all', handoverDocId = '', { calendarOnly = false, selectedDate = '', webAppUrl = '' } = {}) {
+export function renderDashboard(snapshot, revision, monthOverride = '', now = new Date(), historyType = 'all', handoverDocId = '', { reporting = false, calendarOnly = false, selectedDate = '', webAppUrl = '' } = {}) {
   if (webAppUrl && !isScratchWebAppUrl(webAppUrl)) throw new Error('invalid scratch web app URL');
   const app = webAppUrl ? esc(webAppUrl) : '/app';
   const external = webAppUrl ? ' target="_top"' : '';
@@ -193,7 +195,9 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
     }
   }
   const sales = transactions.filter(t => t.type === 'sale');
-  const knownSales = sales.filter(t => known(t.acquisitionCost));
+  const settled = t => known(t.acquisitionCost) && known(t.fee) && known(t.price);
+  const knownSales = sales.filter(settled);
+  const grossSales = sales.reduce((sum,t) => sum + (known(t.total) ? num(t.total) : num(t.price) * num(t.quantity)), 0);
   const realized = knownSales.reduce((sum, t) => sum + num(t.price) * num(t.quantity) - num(t.fee) - num(t.acquisitionCost), 0);
   const stockQty = lots.reduce((n, lot) => n + num(lot.quantity), 0);
   const partiallyPriced = pricedCount < stockQty;
@@ -226,7 +230,7 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
     ? counts.all + '件中 直近' + visibleTransactions.length + '件'
     : counts[selectedType] + '件すべて';
   const metric = (name, value, sub) => '<div class="metric"><div>' + esc(name) + '</div><strong>' + esc(value) + '</strong><small>' + esc(sub) + '</small></div>';
-  const rows = [...lots].sort((a,b) => String(b.acquiredAt || '').localeCompare(String(a.acquiredAt || ''))).slice(0, 80);
+  const rows = [...lots].sort((a,b) => String(b.acquiredAt || '').localeCompare(String(a.acquiredAt || '')));
   const inventoryGroups = [['BOX', 'BOX'], ['パック', 'パック'], ['カード', 'カード']]
     .map(([key, label]) => {
       const items = rows.filter(l => category(l) === key);
@@ -236,11 +240,25 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
   const stockFilters = '<nav class="stock-filters" aria-label="在庫カテゴリー">' +
     inventoryGroups.map(g => '<a href="#stock-' + (g.key === 'BOX' ? 'box' : g.key === 'パック' ? 'pack' : 'card') +
       '" class="stock-filter">' + esc(g.label) + ' ' + esc(g.amount) + '点</a>').join('') + '</nav>';
+  const householdSummary = items => {
+    const groups = new Map();
+    for (const lot of items) {
+      const product = String(lot.product || lot.productKey || '商品名未設定');
+      const condition = String(lot.condition || '').replace(/^シュリンク/,'');
+      const id = JSON.stringify([product.normalize('NFKC').toLowerCase().replace(/\s+/g,''), condition, lot.set || '']);
+      const group = groups.get(id) || { product, condition, set:lot.set, quantity:0 };
+      group.quantity += num(lot.quantity);
+      groups.set(id,group);
+    }
+    return '<details><summary>世帯合計（商品・状態別）</summary>' + [...groups.values()].map(item =>
+      '<p>' + esc([item.product,item.set,item.condition].filter(Boolean).join(' · ')) +
+      '　<strong>' + esc(item.quantity) + '点</strong></p>').join('') + '</details>';
+  };
   const stockCategoryRows = inventoryGroups.map(g => {
     const anchor = g.key === 'BOX' ? 'box' : g.key === 'パック' ? 'pack' : 'card';
     return '<section class="stock-category" id="stock-' + anchor + '">' +
       '<h3>' + esc(g.label) + '<small>' + esc(g.amount) + '点 · ' + esc(g.items.length) + 'ロット</small></h3>' +
-      (g.items.length ? g.items.map(l => inventoryCard(l, pickedByLot.get(l), offersByLot.get(l), singleByLot.get(l))).join('')
+      (g.items.length ? householdSummary(g.items) + g.items.map(l => inventoryCard(l, pickedByLot.get(l), offersByLot.get(l), singleByLot.get(l))).join('')
         : '<p class="empty">このカテゴリーの在庫はありません。</p>') +
       '</section>';
   }).join('');
@@ -249,7 +267,7 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
     const status = !isResult ? '' : e.received
       ? '受取済み' + (e.receivedDate ? ' ' + e.receivedDate.replace(/-/g, '/') : '（日付未確認）')
       : FINAL_RESULT.has(e.status) ? e.status
-      : e.status === '応募前' ? '応募前' : e.date >= today ? '発表予定' : '結果未確認';
+      : e.status === '応募前' ? '応募前' : e.source === 'livepocket' ? '応募済・結果未確認' : e.date >= today ? '発表予定' : '結果未確認';
     return '<div class="event"><time class="event-date" datetime="' + esc(e.date) + '">' + esc(e.date.slice(5).replace('-', '/')) +
       '</time><span class="event-kind">' + esc(e.kind) + '</span><span class="event-description">' +
       esc(e.label) + '<small>' + esc(e.store || '店舗未登録') + '</small>' +
@@ -260,6 +278,7 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
       (e.saleStart && e.saleEnd ? '<small>' + (e.status === '当選' ? '販売期間 ' : '当選時の販売期間 ') +
         esc(e.saleStart.slice(5).replace('-', '/')) + (e.saleStart !== e.saleEnd ? '〜' + esc(e.saleEnd.slice(5).replace('-', '/')) : '') +
         '</small>' : '') +
+      (e.purchaseDeadline ? '<small>購入期限 ' + esc(e.purchaseDeadline) + '</small>' : '') +
       (e.pickupDeadline ? '<small class="event-pickup">' +
         (FINAL_RESULT.has(e.status) ? '受取期限 ' : '当選時の受取期限 ') + '<time datetime="' + esc(e.pickupDeadline) + '">' +
         esc(e.pickupDeadline.replace(/-/g, '/')) + '</time></small>' : '') + '</span></div>';
@@ -268,8 +287,7 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
   const otherEvents = relevantEvents.filter(e => e.kind !== RESULT_KIND);
   const isUpcoming = e => (e.date >= today || e.announcementEnd >= today || e.announcementOpenEnded) && !FINAL_RESULT.has(e.status) && e.status !== '応募前';
   const unscheduled = selected ? [] : lotteries.filter(lottery => lottery.source === 'livepocket' &&
-    lottery.status === '応募済' && !calendarDate(lottery.resultDate) &&
-    (String(lottery.saleStart || lottery.applicationDate || '').startsWith(month + '-')));
+    !calendarDate(lottery.resultDate));
   const upcoming = resultEvents.filter(isUpcoming);
   const laterCheck = resultEvents.filter(e => !isUpcoming(e));
   const eventGroup = (label, group) => group.length
@@ -283,7 +301,12 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
       : '<p class="empty">発表日が登録された抽選はありません。</p>') +
     (unscheduled.length ? '<h4 class="event-group">発表日未定</h4>' + unscheduled.map(lottery =>
       '<p class="event-description">' + esc(lottery.title) + '<small>' + esc(lottery.store) + '</small>' +
-      (calendarDate(lottery.saleStart) ? '<small>当選時の販売開始 ' + esc(lottery.saleStart.replace(/-/g, '/')) + '</small>' : '') + '</p>'
+      '<small>' + esc(lottery.status) + (lottery.announcementHint ? ' · ' + esc(lottery.announcementHint) : '') + '</small>' +
+      (lottery.notifiedDate ? '<small>結果通知 ' + esc(lottery.notifiedDate) + '</small>' : '') +
+      (lottery.status === '落選' || lottery.receiptStatus === '受取済み' ? '' :
+        (lottery.saleStart ? '<small>販売期間 ' + esc(lottery.saleStart) + '〜' + esc(lottery.saleEnd) + '</small>' : '') +
+        (lottery.purchaseDeadline ? '<small>購入期限 ' + esc(lottery.purchaseDeadline) + '</small>' : '') +
+        (lottery.receiveDeadline ? '<small>受取期限 ' + esc(lottery.receiveDeadline) + '</small>' : '')) + '</p>'
     ).join('') : '') +
     '<h3 class="other-events">応募締切・発表日未登録の受取期限</h3>' +
     (otherEvents.length ? otherEvents.map(renderEvent).join('') : '<p class="empty">登録された締切・期限はありません。</p>') +
@@ -294,18 +317,19 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
       const amount = Number(item?.amountYen);
       return name && Number.isSafeInteger(amount) && amount >= 0 ? name + ' ' + money(amount) : '';
     }).filter(Boolean).join(' · ') : '';
-    const kind = t.type === 'sale' ? '売却' : t.type === 'purchase' ? '購入' : t.type === 'opening' ? '開封' : '棚卸';
-    const amount = t.type === 'inventory-count' ? null : t.type === 'sale'
+    const kind = t.type === 'condition-change' ? 'シュリンク除去（未開封）' : t.type === 'sale' ? '売却' : t.type === 'purchase' ? '購入' : t.type === 'opening' ? '開封' : '棚卸';
+    const amount = t.type === 'inventory-count' || t.type === 'condition-change' ? null : t.type === 'sale'
       ? num(t.price) * num(t.quantity) - num(t.fee)
-      : known(t.total) ? num(t.total) : num(t.price) * num(t.quantity);
-    const profit = t.type === 'sale' && known(t.acquisitionCost) ? amount - num(t.acquisitionCost) : null;
+      : known(t.total) ? num(t.total) : known(t.price) ? num(t.price) * num(t.quantity) : null;
+    const profit = t.type === 'sale' && settled(t) ? amount - num(t.acquisitionCost) : null;
     return '<div class="history-row"><div><b>' + esc(t.product || t.productKey || '取引') +
       '</b><small>' + esc(date(t.date) || '日付未設定') + ' · ' + esc(t.store || '') + '</small>' +
       (breakdown ? '<small>内訳: ' + esc(breakdown) + '</small>' : '') + '</div>' +
       '<div class="history-money"><span class="' + (t.type === 'sale' ? 'positive' : '') + '">' +
       esc(kind) + (amount === null ? '' : ' · ' + esc(money(amount))) + '</span>' +
       (profit !== null ? '<small>確定利益 ' + esc(money(profit)) + '</small>' :
-        t.type === 'sale' ? '<small>原価未確認</small>' : '') + '</div></div>';
+        t.type === 'sale' ? '<small>' + (!known(t.acquisitionCost) ? '原価未確認 ' : '') +
+          (!known(t.fee) ? '費用未確認（売上額）' : '') + '</small>' : t.type === 'purchase' && amount === null ? '<small>原価未確認</small>' : '') + '</div></div>';
   }).join('') : '<p class="empty">この種別の取引記録はありません。</p>';
   // The Google Docs document is the single private handover source. Export on
   // click, rather than caching or copying sensitive text into Firestore or GitHub.
@@ -342,14 +366,15 @@ footer{padding:30px 0;color:var(--muted);font-size:11px;text-align:center}.btn{b
 `;
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1220"><title>Toreca Vault · ステージング</title><style>${css}</style></head><body>
-<header><div class="brand"><span class="brand-mark">TV</span><span>Toreca Vault</span></div><span class="tag">STAGING · 閲覧専用</span></header>
+<header><div class="brand"><span class="brand-mark">TV</span><span>Toreca Vault</span></div><span class="tag">STAGING · ${reporting ? '<a href="/app/report">取引を報告</a>' : '閲覧専用'}</span></header>
 <main id="top">${calendarOnly ? calendarPanel : `<section class="intro"><div class="kicker">ASSET DASHBOARD</div><h1>資産ダッシュボード</h1>
 <p class="meta">更新 ${esc(today)} · V2 revision ${esc(revision)}</p></section>
 <div class="metrics">
 ${metric('在庫の参考評価額',pricedCount ? money(buybackTotal) : '未算定',pricedCount + '/' + stockQty + '点の参考価格を合算（未確認の参考価格を含む）' + (partiallyPriced ? '・一部未取得' : ''))}
 ${metric('在庫原価',money(cost),unknownCost ? '原価不明 ' + unknownCost + '点' : '既知の取得原価合計')}
 ${metric('参考評価差額',comparableQuantity ? money(comparableBuyback - comparableCost) : '未算定','在庫の参考価格と原価を比較（原価不明・相場未取得分は除外）')}
-${metric('確定売却益',money(realized),knownSales.length + '/' + sales.length + '件の原価確認済み売却')}
+${metric('確定売却益',sales.length && !knownSales.length ? '未確定' : money(realized),knownSales.length + '/' + sales.length + '件の原価・費用確認済み売却')}
+${metric('売上合計',money(grossSales),'費用控除前 · ' + sales.length + '件')}
 ${metric('保有点数',stockQty + '点','BOX ' + categoryTotals.BOX + ' / パック ' + categoryTotals['パック'] + ' / カード ' + categoryTotals['カード'])}
 ${metric('相場未取得',noPrice + '点','古い買取提示額も未取得に含む')}
 </div>
@@ -360,7 +385,7 @@ ${rows.length ? stockFilters + stockCategoryRows : '<p class="empty">在庫が�
 ${calendarPanel}
 <section class="panel" id="history"><div class="panel-top"><h2>取引履歴</h2><span class="minor">${historyCountLabel}</span></div>${historyFilters}${transactionRows}</section>
 ${handoverSection}`}
-<footer>読み取り専用 · ${previewLabel} · データの登録・修正はできません</footer>
+<footer>${reporting ? '<a href="/app/report">購入・受取・開封・売却を報告</a>' : '読み取り専用 · ' + previewLabel + ' · データの登録・修正はできません'}</footer>
 </main>
 <nav class="bottom" aria-label="ページ内メニュー"><a href="${calendarOnly || webAppUrl ? app : ''}#top"${external}><span>⌂</span>資産</a><a href="${calendarOnly || webAppUrl ? app : ''}#inventory"${external}><span>▤</span>在庫</a><a href="${calendarLink(app,month)}"${external}><span>▦</span>予定</a><a href="${calendarOnly || webAppUrl ? app : ''}#history"${external}><span>↗</span>履歴</a>${handoverSection && !calendarOnly ? '<a href="#handover"><span>☷</span>引継ぎ</a>' : ''}</nav></body></html>`;
 }

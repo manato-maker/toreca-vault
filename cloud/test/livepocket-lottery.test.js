@@ -75,10 +75,10 @@ test('import keeps the announcement and sale windows separate and never creates 
   assert.match(html, /当選時の販売期間 12\/21〜12\/23/);
   assert.doesNotMatch(html, /aria-label="2026\/12\/21 予定1件"/);
   await p.run('loss');
-  assert.deepEqual(p.state().lotteries.map(row => [row.status, row.resultDate]), [['落選', '2026-12-19'], ['応募済', '2026-12-18']]);
-  html = renderDashboard(p.state(), p.state().revision, '2026-12', new Date('2026-12-16'), 'all', '', { selectedDate: '2026-12-19' });
+  assert.deepEqual(p.state().lotteries.map(row => [row.status, row.resultDate]), [['落選', '2026-12-18'], ['応募済', '2026-12-18']]);
+  html = renderDashboard(p.state(), p.state().revision, '2026-12', new Date('2026-12-16'), 'all', '', { selectedDate: '2026-12-18' });
   assert.match(html, /class="event-status">落選/);
-  assert.doesNotMatch(html, /当選時の販売期間/);
+  assert.equal(html.match(/当選時の販売期間/g).length, 1);
   assert.deepEqual(p.state().inventoryLots, []);
   assert.deepEqual(p.state().transactions, []);
   assert.doesNotMatch(JSON.stringify([...p.records.values(), p.state()]), /1000000001|購入額の表示/);
@@ -109,4 +109,22 @@ test('late application does not reopen a confirmed result and malformed or confl
   const legacy = emptyV2();
   legacy.lotteries.push({ id: 'manual-1', title: decision.title, store: decision.store, resultDate: decision.resultDate });
   assert.throws(() => applyChatCommand(legacy, { ...decision, requestId: 'gmail:123' }), { reasonCode: 'ambiguous-target' });
+});
+
+test('yearless and imprecise notices keep deadlines inline even with a result first', async () => {
+  const short = mail({ announcement: '12/17（木）～12/18(金)までの期間に発表します' });
+  const vague = mail({ id: '1000000002', announcement: '１２月下旬' });
+  const win = mail({ id: '1000000002', result: '当選' });
+  win.text += '\n購入期限：2026/12/22\n受取期限：2026/12/23';
+  const p = pipeline({ short, vague, win });
+  for (const key of ['short','win','vague','win']) await p.run(key);
+  const [a,b] = p.state().lotteries;
+  assert.deepEqual([a.resultDate, a.resultDateEnd], ['2026-12-17','2026-12-18']);
+  assert.deepEqual([b.status,b.resultDate,b.notifiedDate], ['当選','','2026-12-19']);
+  const html = renderDashboard(p.state(), 3, '2026-12');
+  assert.match(html,/当選 · 12月下旬/);
+  assert.match(html,/購入期限 2026-12-22/);
+  assert.match(html,/受取期限 2026-12-23/);
+  assert.doesNotMatch(html,/aria-label="2026\/12\/(19|22|23) 予定1件"/);
+  assert.deepEqual(p.state().inventoryLots, []);
 });

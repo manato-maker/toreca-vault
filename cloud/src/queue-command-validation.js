@@ -1,5 +1,5 @@
 const ALLOWED_TYPES = new Set([
-  'purchase', 'sale', 'inventory-count', 'lottery', 'lottery-bulk', 'open-packs', 'open-box', 'sale-aggregate',
+  'purchase', 'sale', 'inventory-count', 'lottery', 'lottery-bulk', 'open-packs', 'open-box', 'remove-shrink', 'sale-aggregate',
   'lottery-result-exact', 'lottery-receipt', 'pokemoncenter-spouse-result',
   'repair-receipt-sale'
 ]);

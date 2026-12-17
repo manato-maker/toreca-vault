@@ -9,6 +9,9 @@ NUMBER="${TV2_STAGING_PROJECT_NUMBER:?Set TV2_STAGING_PROJECT_NUMBER in your pri
 REGION="asia-northeast1"
 SERVICE="toreca-vault-staging"
 BRANCH="build/cloudrun-firestore-foundation-20261103"
+if [[ -n "${TV2_DAILY_RELEASE_SHA:-}" ]]; then
+  BRANCH="fix/daily-intake-20261217"
+fi
 
 if [[ "$MODE" != "check" && "$MODE" != "stage" && "$MODE" != "probe" && "$MODE" != "promote" ]]; then
   echo "Usage: bash cloud/scripts/release-chat-staging.sh check|stage|probe|promote" >&2
@@ -26,6 +29,10 @@ if [[ "$MODE" != "check" ]]; then
   [[ "$(git branch --show-current)" == "$BRANCH" ]] || { echo "BLOCKED: wrong development branch." >&2; exit 2; }
   [[ -z "$(git status --porcelain)" ]] || { echo "BLOCKED: local changes must be reviewed before release." >&2; exit 2; }
   LOCAL_HEAD="$(git rev-parse HEAD)"
+  if [[ -n "${TV2_DAILY_RELEASE_SHA:-}" && "$LOCAL_HEAD" != "$TV2_DAILY_RELEASE_SHA" ]]; then
+    echo "BLOCKED: daily candidate does not match the reviewed commit." >&2
+    exit 2
+  fi
   verify_remote_head() {
     local remote_head
     remote_head="$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)"

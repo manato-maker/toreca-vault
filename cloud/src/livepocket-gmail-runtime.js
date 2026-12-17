@@ -10,12 +10,12 @@ import { runScheduledTick } from './scheduled-runtime.js';
 
 /** Explicit, opt-in composition. The host supplies an existing Gmail read-only token
  * provider and its own isolated state/queue. Does not create a scheduler or credentials. */
-export function createLivePocketGmailTick({ db, documentPath, commandQueue, heartbeatStore, getAccessToken, clock = Date.now }) {
+export function createLivePocketGmailTick({ db, documentPath, commandQueue, heartbeatStore, getAccessToken, fetchImpl, clock = Date.now }) {
   if (typeof documentPath !== 'string' || !/^[^/]+\/[^/]+$/.test(documentPath)) {
     throw new TypeError('an explicit canonical document path is required');
   }
   const path = group => `${documentPath}/livePocket${group}`;
-  const gmail = createGoogleGmailApiProvider({ getAccessToken, includeLotteryMetadata: true });
+  const gmail = createGoogleGmailApiProvider({ getAccessToken, fetchImpl, includeLotteryMetadata: true });
   const provider = {
     getMessageForClassification: gmail.getMessageForClassification,
     listMessages: (query, options) => gmail.listMessages(query + ' from:noreply@livepocket.jp', options)

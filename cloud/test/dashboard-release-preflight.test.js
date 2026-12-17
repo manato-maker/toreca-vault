@@ -42,3 +42,16 @@ test('records the rollback revision without claiming live login, and rejects cha
   f.candidate.spec.containers[0].args = ['not-the-dashboard'];
   assert.equal(assessRelease(f).reason,'runtime-settings-changed');
 });
+
+test('mobile reporting must be requested explicitly and cannot change other runtime bindings', () => {
+  const f = fixture();
+  f.logs.push(row('Toreca Vault staging dashboard listening'));
+  const env = f.candidate.spec.containers[0].env;
+  env.push({ name:'TV2_ENABLE_MOBILE_REPORTS', value:'true' });
+  f.service.spec.template.spec = structuredClone(f.candidate.spec);
+  assert.equal(assessRelease(f).reason,'runtime-settings-changed');
+  f.enableReports = true;
+  assert.equal(assessRelease(f).status,'check-authenticated-app');
+  env[1].value = 'changed';
+  assert.equal(assessRelease(f).reason,'runtime-settings-changed');
+});

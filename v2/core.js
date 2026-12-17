@@ -68,7 +68,7 @@ export function setCardIdentity(state,lotId,cardSet,mutationId){
   validateState(next);return next;
 }
 export function realizedProfit(state){
-  return state.transactions.filter(t=>t.type==='sale'&&t.acquisitionCost!==null&&t.acquisitionCost!==undefined&&t.acquisitionCost!=='').reduce((n,t)=>n+(money(t.price)*qty(t)-money(t.fee)-money(t.acquisitionCost)),0);
+  return state.transactions.filter(t=>t.type==='sale'&&knownMoney(t.fee)!==null&&t.acquisitionCost!==null&&t.acquisitionCost!==undefined&&t.acquisitionCost!=='').reduce((n,t)=>n+(money(t.price)*qty(t)-money(t.fee)-money(t.acquisitionCost)),0);
 }
 export function positiveMarketTargets(state){
   const seen=new Set(),out=[];for(const l of state.inventoryLots){if(qty(l)<=0)continue;const k=inventoryKey(l);if(seen.has(k))continue;seen.add(k);out.push({product:l.product,productKey:l.productKey,category:l.category,condition:l.condition})}return out;
