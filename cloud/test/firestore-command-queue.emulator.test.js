@@ -280,7 +280,17 @@ test('scheduled mail and signed mobile reports survive replay and fresh reads', 
     assert.equal((await queue.listPending()).length,0);
     const calendar = await (await fetch(origin+'/app?view=calendar&month=2026-12',{headers})).text();
     assert.match(calendar,/テスト品.*架空店.*当選/);
-    for (const fields of [form,{...form,kind:'売却',quantity:'1',price:'2300',fee:'100'}]) {
+    const pickup = initial.lotteries[0].id;
+    assert.ok(calendar.includes('/app/report?pickup='+pickup));
+    const pickupUrl = origin+'/app/report?pickup='+pickup;
+    assert.equal((await fetch(pickupUrl)).status,401);
+    const prefill = await (await fetch(pickupUrl,{headers})).text();
+    assert.match(prefill,/name="product"[^>]*value="テスト品"/);
+    assert.match(prefill,/name="store"[^>]*value="架空店"/);
+    assert.match(prefill,/name="pickup" value="livepocket-/);
+    assert.match(await (await post({...form,pickup})).text(),/当選内容と一致しない/);
+    form.product = 'テスト品';
+    for (const fields of [{...form,pickup},{...form,kind:'売却',quantity:'1',price:'2300',fee:'100'}]) {
       const replies = await Promise.all([post(fields),post(fields)]);
       const pages = await Promise.all(replies.map(response=>response.text()));
       for (const page of pages) assert.match(page,/受付しました|受付済み/);
@@ -290,14 +300,14 @@ test('scheduled mail and signed mobile reports survive replay and fresh reads', 
       assert.equal((await post({...check,receipt:'other'})).status,400);
       assert.match(await (await post(check)).text(),/処理待ち/);
       // Simulate a worker disappearing before the purchase save, or after the sale save.
-      const claim = await queue.claim(receipt,{now:100,leaseMs:10});
+      const claim = await queue.claim(receipt,{now:+scheduledAt+100,leaseMs:10});
       if (fields.kind === '売却') {
         const {applyChatCommand} = await import('../src/v2-command.js');
         const snapshot = await store.read();
         const plan = applyChatCommand(snapshot.payload,claim.command);
         await store.save({expectedRevision:snapshot.revision,mutationId:plan.mutationId,payload:plan.state});
       }
-      const drainAt = time => createCommandBatchWorker({queue,store,clock:()=>time})({scheduledAt});
+      const drainAt = time => createCommandBatchWorker({queue,store,clock:()=>+scheduledAt+time})({scheduledAt});
       assert.equal((await drainAt(109)).processedCount,0);
       assert.equal((await drainAt(110)).done,1);
       assert.equal((await queue.finish(receipt,claim.claimToken,{outcome:'pending'})).updated,false);
@@ -307,6 +317,9 @@ test('scheduled mail and signed mobile reports survive replay and fresh reads', 
       assert.equal((await worker({ scheduledAt })).processedCount,0);
     }
     const saved = (await createFirestoreStore(db,path).read()).payload;
+    assert.equal(saved.lotteries[0].receiptStatus,'受取済み');
+    assert.equal(saved.lotteries[0].receivedDate,form.date);
+    assert.match(await (await fetch(pickupUrl,{headers})).text(),/未受取の当選が見つかりません/);
     assert.deepEqual(saved.inventoryLots.map(l => l.quantity),[2]);
     assert.deepEqual(saved.transactions.map(t => [t.type,t.total]),[['purchase',3000],['sale',2300]]);
     const html = await (await fetch(origin+'/app',{headers})).text();

@@ -72,7 +72,7 @@ function commandDate(command, field = 'date') {
   return date;
 }
 
-function applyPurchase(state, command, requestId, mutationId) {
+function applyPurchase(state, command, requestId, mutationId, now) {
   const product = String(command.product || '').trim();
   const category = String(command.category || '').trim();
   const condition = String(command.condition || '').trim();
@@ -136,6 +136,18 @@ function applyPurchase(state, command, requestId, mutationId) {
     set: category === 'カード' ? cardSet : '', quantity, unitCost: actualUnitCost,
     acquiredAt: date, store, source, sourceTransactionId: purchaseId, requestId, memo
   };
+  if (Object.hasOwn(command,'pickupId')) {
+    const wins = next.lotteries.filter(row => row.id === command.pickupId);
+    const win = wins[0];
+    if (!/^mobile:[a-f0-9]{64}$/.test(requestId) || !/^livepocket-[a-f0-9]{64}$/.test(command.pickupId)
+      || wins.length !== 1 || win.source !== 'livepocket' || win.status !== '当選' || win.receiptStatus !== '未受取'
+      || norm(win.title) !== norm(product) || norm(win.store) !== norm(store) || openingBox || command.separateReport
+      || (win.notifiedDate && date < win.notifiedDate) || date > new Date(now + 32400000).toISOString().slice(0,10)) {
+      throw Object.assign(new TypeError('invalid pickup target'),{reasonCode:'pickup-match'});
+    }
+    Object.assign(win,{status:'購入済',receiptStatus:'受取済み',receivedDate:date,updatedAt:new Date(now).toISOString()});
+    tx.pickupId = win.id;
+  }
   next.transactions.push(tx);
   next.inventoryLots.push(lot);
   transactionIds.push(purchaseId);
@@ -930,6 +942,7 @@ export function applyChatCommand(currentState, command, { now = Date.now(), allo
     const store = norm(command.store || command.soldTo);
     const similar = currentState.transactions.some(t =>
       (mobile || String(t.requestId || '').startsWith('mobile:')) &&
+      !(type === 'purchase' && command.pickupId && t.pickupId && t.pickupId !== command.pickupId) &&
       t.type === historyType && t.date === command.date && t.category === category &&
       norm(t.product || t.productKey) === norm(command.product) && Number(t.quantity) === Number(command.quantity) &&
       (!store || !norm(t.store || t.soldTo) || norm(t.store || t.soldTo) === store));
@@ -938,7 +951,7 @@ export function applyChatCommand(currentState, command, { now = Date.now(), allo
     }
   }
   switch (type) {
-    case 'purchase': return applyPurchase(currentState, command, requestId, mutationId);
+    case 'purchase': return applyPurchase(currentState, command, requestId, mutationId, now);
     case 'inventory-count': return applyInventoryCount(currentState, command, requestId, mutationId);
     case 'sale': return applySale(currentState, command, requestId, mutationId);
     case 'remove-shrink': return removeShrink(currentState, command, requestId, mutationId);

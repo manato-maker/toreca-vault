@@ -72,3 +72,33 @@ test('unreadable photo dates and amounts require correction, unsafe markup stays
   assert.doesNotMatch(reportPage(today,{...scanned,product:'"><img src=x>'}),/<img|value="2026-12-17"/);
   assert.equal(parseReport('商品A 1BOX\n商品B 1BOX',today,true).multiple,true);
 });
+
+test('LivePocket pickup follows one exact win and tolerates retries and late notifications',()=>{
+  const now = Date.parse(today+'T01:00:00Z');
+  const state = emptyV2();
+  const win = suffix => ({id:'livepocket-'+suffix.repeat(64),source:'livepocket',status:'当選',title:buy.product,
+    store:buy.store,receiptStatus:'未受取',notifiedDate:today});
+  state.lotteries.push(win('a'),win('b'));
+  const fields = {...buy,kind:'受取',pickup:state.lotteries[0].id};
+  const receive = (s,form) => applyChatCommand(s,reportCommand(form),{now});
+  const view = s=>renderDashboard(s,s.revision,'2026-12',new Date(now),'all','',{reporting:true});
+  assert.ok(view(state).includes('/app/report?pickup='+fields.pickup));
+  assert.ok(!renderDashboard(state,0).includes('/app/report?pickup='));
+  for(const changes of [{product:'別の商品'},{store:'別店舗'},{date:'2026-12-16'},{date:'2026-12-18'},{pickup:win('c').id}]){
+    assert.throws(()=>receive(state,{...fields,...changes}),{reasonCode:'pickup-match'});
+  }
+  assert.throws(()=>reportCommand({...fields,separate:'2'}));
+  const first = receive(state,fields).state;
+  assert.equal(first.revision,1);
+  assert.equal(receive(first,fields).duplicate,true);
+  assert.throws(()=>receive(first,{...buy}),{reasonCode:'report-match'});
+  assert.deepEqual(first.lotteries.map(l=>l.receiptStatus),['受取済み','未受取']);
+  assert.ok(!view(first).includes('/app/report?pickup='+fields.pickup));
+  const late = applyChatCommand(first,{requestId:'late-win',type:'lottery-result-exact',livePocketKey:'lottery:v1:'+'a'.repeat(64),
+    title:buy.product,store:buy.store,status:'当選',resultDate:today},{now}).state;
+  assert.equal(late.lotteries[0].receiptStatus,'受取済み');
+  const second = receive(late,{...fields,pickup:win('b').id}).state;
+  assert.equal(second.inventoryLots.length,2);
+  assert.equal(second.transactions.length,2);
+  assert.equal(state.transactions.length,0);
+});

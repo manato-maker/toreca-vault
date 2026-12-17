@@ -44,7 +44,17 @@ function reportResponse(response, html) {
 
 async function handleReport(request, response, store, reportQueue, reportOrigin, now) {
   const today = new Date(now().getTime() + 9 * 3600_000).toISOString().slice(0,10);
-  if (request.method === 'GET') return reportResponse(response,reportPage(today));
+  if (request.method === 'GET') {
+    const pickup = new URL(request.url,'https://localhost').searchParams.get('pickup');
+    if (!pickup) return reportResponse(response,reportPage(today));
+    if (!/^livepocket-[a-f0-9]{64}$/.test(pickup)) return reply(response,400,'Invalid pickup');
+    const snapshot = await store.read();
+    const rows = snapshot?.payload?.lotteries?.filter(row => row.id === pickup && row.source === 'livepocket'
+      && row.status === '当選' && row.receiptStatus === '未受取');
+    if (rows?.length !== 1) return reportResponse(response,reportPage(today,{},'未受取の当選が見つかりません。予定と履歴をご確認ください。'));
+    return reportResponse(response,reportPage(today,{kind:'受取',product:rows[0].title,store:rows[0].store,pickup},
+      '分類と数量を指定し、実際に受け取った後に送信してください。'));
+  }
   if (request.headers.origin !== reportOrigin || request.headers.host !== new URL(reportOrigin).host ||
     request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') return reply(response,403,'Forbidden');
   const chunks = [];

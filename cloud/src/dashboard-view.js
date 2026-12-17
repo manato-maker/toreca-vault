@@ -59,6 +59,7 @@ function eventsFor(lotteries) {
     for (const day of announcements) {
       events.push({ date:day, kind:RESULT_KIND, label, store, status,
         pickupDeadline:day === finalDate ? pickup : '', received, receivedDate,
+        ...(lottery.source === 'livepocket' && lottery.receiptStatus === '未受取' ? { pickupId:lottery.id } : {}),
         source:lottery.source, purchaseDeadline: status !== '落選' && !received ? calendarDate(lottery.purchaseDeadline) : '',
         announcementEnd: status === '応募済' || lottery.source === 'livepocket' ? calendarDate(lottery.resultDateEnd) : '',
         announcementOpenEnded: (status === '応募済' || lottery.source === 'livepocket') && lottery.resultDateOpenEnded === 'yes',
@@ -262,6 +263,8 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
         : '<p class="empty">このカテゴリーの在庫はありません。</p>') +
       '</section>';
   }).join('');
+  const pickupLink = (id,status) => reporting && status === '当選' && /^livepocket-[a-f0-9]{64}$/.test(id)
+    ? '<small><a href="/app/report?pickup=' + id + '">受取を報告 · ' + id.slice(-6) + '</a></small>' : '';
   const renderEvent = e => {
     const isResult = e.kind === RESULT_KIND;
     const status = !isResult ? '' : e.received
@@ -281,7 +284,7 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
       (e.purchaseDeadline ? '<small>購入期限 ' + esc(e.purchaseDeadline) + '</small>' : '') +
       (e.pickupDeadline ? '<small class="event-pickup">' +
         (FINAL_RESULT.has(e.status) ? '受取期限 ' : '当選時の受取期限 ') + '<time datetime="' + esc(e.pickupDeadline) + '">' +
-        esc(e.pickupDeadline.replace(/-/g, '/')) + '</time></small>' : '') + '</span></div>';
+        esc(e.pickupDeadline.replace(/-/g, '/')) + '</time></small>' : '') + pickupLink(e.pickupId,e.status) + '</span></div>';
   };
   const resultEvents = relevantEvents.filter(e => e.kind === RESULT_KIND);
   const otherEvents = relevantEvents.filter(e => e.kind !== RESULT_KIND);
@@ -302,6 +305,8 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
     (unscheduled.length ? '<h4 class="event-group">発表日未定</h4>' + unscheduled.map(lottery =>
       '<p class="event-description">' + esc(lottery.title) + '<small>' + esc(lottery.store) + '</small>' +
       '<small>' + esc(lottery.status) + (lottery.announcementHint ? ' · ' + esc(lottery.announcementHint) : '') + '</small>' +
+      (lottery.receiptStatus === '受取済み' ? '<small>受取済み ' + esc(lottery.receivedDate) + '</small>' :
+        lottery.source === 'livepocket' && lottery.receiptStatus === '未受取' ? pickupLink(lottery.id,lottery.status) : '') +
       (lottery.notifiedDate ? '<small>結果通知 ' + esc(lottery.notifiedDate) + '</small>' : '') +
       (lottery.status === '落選' || lottery.receiptStatus === '受取済み' ? '' :
         (lottery.saleStart ? '<small>販売期間 ' + esc(lottery.saleStart) + '〜' + esc(lottery.saleEnd) + '</small>' : '') +

@@ -238,3 +238,14 @@ application tests passed. Added emulator coverage for interruption before
 purchase save and after sale save, stale workers and repeated receipt checks.
 No deployment or live data changes. Candidate access, scheduler diagnosis and
 signed-in verification of real data remain outstanding.
+
+### 2026-12-17 — Receive a specific LivePocket win from its calendar entry
+
+When mobile reporting is enabled, dated and undated outstanding wins link to
+a prefilled receipt. Recheck the application, product, store, status and dates
+in the worker. One purchase mutation records receipt, stock and history. The
+same win has a stable request ID, distinct wins stay separate and an unlinked
+matching purchase still blocks a suspected duplicate. Local tests passed for
+replay, mismatches, late notices and two wins. Extended the Firestore emulator
+scenario to read back the linked purchase and eventual sale. Not deployed.
+Still requires trial and access checks, zero-traffic testing and live readback.

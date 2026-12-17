@@ -40,7 +40,7 @@ export function reportCommand(form) {
   const { kind, date, product, store, category, condition, quantity, price, fee, cardSet, separate } =
     Object.fromEntries(Object.entries({ store:'', cardSet:'', condition:'', price:'', fee:'', separate:'', ...form }).map(([k,v]) => [k,clean(v)]));
   if (!kinds.includes(kind) || kind === '注文' || !categories.includes(category) || !conditions.includes(condition)
-    || !product || product.length > 160 || store.length > 100 || cardSet.length > 80 || separate.length > 80
+    || !product || product.length > (form.pickup ? 200 : 160) || store.length > (form.pickup ? 120 : 100) || cardSet.length > 80 || separate.length > 80
     || !/^[1-9]\d{0,3}$/.test(quantity) || !/^20\d\d-\d\d-\d\d$/.test(date)
     || ![fee,price].every(v => /^\d{0,9}$/.test(v))
     || (category === 'BOX' && condition === '良品')) throw new TypeError('invalid input');
@@ -48,8 +48,11 @@ export function reportCommand(form) {
     : kind === 'シュリンク除去' ? 'remove-shrink' : 'purchase';
   if ((type === 'sale' && (!store || !Number(price))) || (kind === '開封' && category === 'カード')
     || (type === 'remove-shrink' && category !== 'BOX')) throw new TypeError('invalid input');
-  const requestId = 'mobile:' + digest([type,date,key(store),key(product),category,Number(quantity),key(separate)]);
+  const pickup = clean(form.pickup);
+  if (pickup && (kind !== '受取' || !/^livepocket-[a-f0-9]{64}$/.test(pickup) || separate)) throw new TypeError('invalid pickup');
+  const requestId = 'mobile:' + digest(pickup ? ['pickup',pickup] : [type,date,key(store),key(product),category,Number(quantity),key(separate)]);
   const cmd = { requestId,type,date,product,store,category,condition,quantity:Number(quantity) };
+  if (pickup) cmd.pickupId = pickup;
   if (separate) cmd.separateReport = true;
   if (category === 'カード' && cardSet) cmd.cardSet = cardSet;
   if (type === 'purchase') Object.assign(cmd, price ? { unitCost:Number(price) } : { costUnknown:true });
@@ -83,6 +86,8 @@ export async function submitReport(queue, state, form, receipt = {}) {
   try {
     if (applyChatCommand(state, command).duplicate) return '反映済みです。';
   } catch (error) {
+    if (error.reasonCode === 'pickup-match') return '当選内容と一致しないか、すでに受取済みです。予定と履歴をご確認ください。';
+    if (error.reasonCode === 'report-match' && form.pickup) return '同じ購入の候補が履歴にあります。二重登録を防ぐため登録していません。';
     if (error.reasonCode === 'report-match') return '履歴に同じ取引の候補があります。別件のみ識別番号を指定してください。';
     if (error instanceof TypeError) throw error;
     return '確認待ちです。在庫数・商品名・状態・仕入先を確認してください。登録していません。';
@@ -110,16 +115,18 @@ button{background:#80e3c6;color:#0b1220;font-weight:bold;margin:16px 0 0}small{c
 </style><a href="/app">← 資産</a>　<a href="/app#history">取引履歴</a><h2>取引の報告</h2>
 <strong role="status">${escape(message)}</strong>
 ${receiptId ? '<form method="post" action="/app/report"><input type="hidden" name="receipt" value="' + escape(receiptId) + '"><button name="action" value="status">反映状況を確認</button></form>' : ''}
+${values.pickup ? '<p>LivePocket 受取 · ' + escape(values.pickup.slice(-6)) + '　<a href="/app/report">通常の報告に戻る</a></p>' : `
 <label>レシート写真（端末内で読み取り）<input id="receipt-photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
 <small id="receipt-status" aria-live="polite">写真は送信されません。読み取った文字は送信前に編集できます。</small>
 <script defer src="/app/receipt/tesseract.min.js"></script><script defer src="/app/receipt/reader.js"></script>
 <form method="post" action="/app/report"><input type="hidden" id="from-photo" name="fromPhoto" value=""><label>短文・レシートの文字（1商品ずつ）<textarea rows="3" name="text" maxlength="2000" required placeholder="購入 商品A 2BOX 各5500円"></textarea></label>
-<button name="action" value="preview">入力欄に反映</button></form>
+<button name="action" value="preview">入力欄に反映</button></form>`}
 <form method="post" action="/app/report">
+${values.pickup ? '<input type="hidden" name="pickup" value="' + escape(values.pickup) + '">' : ''}
 <small>内容を確認してください。注文は在庫に入りません。金額不明は空欄、費用なしは0円です。</small>
-${select('kind','報告内容',['',...kinds])}${input('date','取引日','date',true)}${input('product','商品名','text',true)}
+${select('kind','報告内容',values.pickup ? ['受取'] : ['',...kinds])}${input('date','取引日','date',true)}${input('product','商品名','text',true)}
 ${select('category','分類',['',...categories])}${input('quantity','数量','number',true)}${select('condition','状態・シュリンク',conditions)}
 ${input('cardSet','カード型番')}${input('store','店舗・売却先')}${input('price','購入・売却の単価（円）','number')}${input('fee','売却費用の合計（円）','number')}
-<small>同じ日・同じ店で同じ商品を同数、別に取引した時だけ入力してください。再送時は同じ番号を使います。</small>
-${input('separate','別取引の識別番号')}<button name="action" value="submit">内容を確認して送信</button></form></html>`;
+${values.pickup ? '' : `<small>同じ日・同じ店で同じ商品を同数、別に取引した時だけ入力してください。再送時は同じ番号を使います。</small>
+${input('separate','別取引の識別番号')}`}<button name="action" value="submit">内容を確認して送信</button></form></html>`;
 }
