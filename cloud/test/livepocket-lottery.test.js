@@ -158,3 +158,17 @@ test('unbracketed nationwide tickets require a unique selected branch',()=>{
   }
   for(const ticket of ['チケット名：各店','チケット名：東店 または 西店','チケット名：中央店 不明'])assert.equal(parse(ticket),undefined);
 });
+
+test('calendar shows exact day outcomes, mixed counts and no invented result',()=>{
+  const state=emptyV2();
+  state.lotteries=['当選','落選','落選','応募済'].map((status,i)=>({
+    id:'event'+i,store:'架空店',title:'抽選'+i,status,resultDate:'2026-12-'+[16,16,17,18][i]
+  }));
+  const html=renderDashboard(state,1,'2026-12',new Date('2026-12-17'));
+  const day=n=>html.split('aria-label="2026/12/'+n+' ')[1].split('</a>')[0];
+  assert.match(day(16),/当1.*落1/);
+  assert.match(day(17),/data-result="落選">落選/);
+  assert.doesNotMatch(day(18),/day-result/);
+  assert.match(html,/data-result="当選" class="event-status">当選/);
+  assert.match(html,/data-result="落選" class="event-status">落選/);
+});

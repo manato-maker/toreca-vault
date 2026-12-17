@@ -95,11 +95,17 @@ function calendar(month, events, today, selected, app, external) {
     if (day < 1 || day > days) { grid.push('<span class="day muted"></span>'); continue; }
     const d = current + '-' + String(day).padStart(2, '0');
     const count = byDate.get(d) || 0;
+    const outcomes = events.filter(e=>e.date===d && e.kind===RESULT_KIND);
+    const badges = ['当選','落選'].map(value=>{
+      const n = outcomes.filter(e=>e.status===value).length;
+      if(!n)return '';
+      return '<b class="day-result" data-result="'+value+'">'+(count===1?value:value[0]+n)+'</b>';
+    }).join('');
     const label = d.replace(/-/g, '/') + (count ? ' 予定' + count + '件' : ' 予定なし');
     grid.push('<a class="day' + (today === d ? ' is-today' : '') + (selected === d ? ' is-selected' : '') +
       '" href="' + calendarLink(app, current, d, 'event-list') + '"' + external + ' aria-label="' + esc(label) + '"' +
       (selected === d ? ' aria-current="date"' : '') + '><span>' + day + '</span>' +
-      (count ? '<small>' + (count > 9 ? '9+' : count) + '件</small>' : '') + '</a>');
+      (count ? '<small>' + (count > 9 ? '9+' : count) + '件</small>' : '') + badges + '</a>');
   }
   const prev = new Date(Date.UTC(year, m - 2, 1)).toISOString().slice(0, 7);
   const next = new Date(Date.UTC(year, m, 1)).toISOString().slice(0, 7);
@@ -274,7 +280,7 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
     return '<div class="event"><time class="event-date" datetime="' + esc(e.date) + '">' + esc(e.date.slice(5).replace('-', '/')) +
       '</time><span class="event-kind">' + esc(e.kind) + '</span><span class="event-description">' +
       esc(e.label) + '<small>' + esc(e.store || '店舗未登録') + '</small>' +
-      (status ? '<small class="event-status">' + esc(status) + '</small>' : '') +
+      (status ? '<small data-result="' + esc(e.status) + '" class="event-status">' + (e.received && e.status==='当選'?'当選 · ':'') + esc(status) + '</small>' : '') +
       (e.announcementEnd || e.announcementOpenEnded
         ? '<small>発表期間 ' + esc(e.date.slice(5).replace('-', '/')) + '〜' +
           (e.announcementEnd ? esc(e.announcementEnd.slice(5).replace('-', '/')) : '（終了日未定）') + '</small>' : '') +
@@ -304,7 +310,7 @@ export function renderDashboard(snapshot, revision, monthOverride = '', now = ne
       : '<p class="empty">発表日が登録された抽選はありません。</p>') +
     (unscheduled.length ? '<h4 class="event-group">発表日未定</h4>' + unscheduled.map(lottery =>
       '<p class="event-description">' + esc(lottery.title) + '<small>' + esc(lottery.store) + '</small>' +
-      '<small>' + esc(lottery.status) + (lottery.announcementHint ? ' · ' + esc(lottery.announcementHint) : '') + '</small>' +
+      '<small data-result="' + esc(lottery.status) + '" class="event-status">' + esc(lottery.status) + (lottery.announcementHint ? ' · ' + esc(lottery.announcementHint) : '') + '</small>' +
       (lottery.receiptStatus === '受取済み' ? '<small>受取済み ' + esc(lottery.receivedDate) + '</small>' :
         lottery.source === 'livepocket' && lottery.receiptStatus === '未受取' ? pickupLink(lottery.id,lottery.status) : '') +
       (lottery.notifiedDate ? '<small>結果通知 ' + esc(lottery.notifiedDate) + '</small>' : '') +
@@ -367,6 +373,14 @@ a{color:inherit;text-decoration:none}main{max-width:1040px;margin:auto;padding:1
 footer{padding:30px 0;color:var(--muted);font-size:11px;text-align:center}.btn{background:#27433f;color:var(--aqua);font-size:12px;padding:10px 12px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center}.btn:focus-visible{outline:2px solid var(--aqua);outline-offset:2px}.handover-actions{display:flex;flex-wrap:wrap;gap:10px;margin:15px 0}
 @media(min-width:750px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}main{padding-bottom:60px}.bottom{position:static;max-width:1040px;margin:auto;border:1px solid var(--line);border-radius:15px 15px 0 0}.day{min-height:80px}}
 @media(max-width:520px){.stock-row{grid-template-columns:minmax(0,1fr)}.stock-money{text-align:left;align-items:flex-start;width:100%}.stock-money b{align-self:flex-end}}
+#calendar .event{display:grid;grid-template-columns:auto 1fr;gap:5px 9px;align-items:center}
+#calendar .event-description{grid-column:1/-1;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;font-size:15px;font-weight:700}
+#calendar .event-description small{font-size:13px;font-weight:400;max-width:100%}
+#calendar .event-description .event-status{order:-1;font-size:15px;font-weight:800;background:#374760;color:#fff;padding:4px 12px;border-radius:9px}
+#calendar .day-result{font-size:11px;line-height:1.6;text-align:center;border-radius:5px;width:100%;white-space:nowrap}
+#calendar :is(.event-status,.day-result)[data-result="当選"]{background:#85f1c9;color:#07342c}
+#calendar :is(.event-status,.day-result)[data-result="落選"]{background:#ffd1d5;color:#67172b}
+@media(max-width:520px){#calendar.panel{padding:14px 10px}#calendar .day{padding:4px 2px;align-items:center}#calendar .calendar-grid{gap:3px}}
 @media(max-width:380px){.day{padding:4px}.metric{padding:12px}.metric strong{font-size:18px}}
 `;
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

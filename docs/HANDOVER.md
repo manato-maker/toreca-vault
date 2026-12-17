@@ -326,3 +326,7 @@ Add inline confirmation and compare the displayed review digest under lock befor
 ### 2026-12-17 — Verify batch acknowledgement on private version 09
 
 Verified the candidate and same owner-only URL after rollout. The batch count, confirmation and cancel behavior were checked without acknowledging real notices. Commit path tested with simulated data only. Google notice remains outside the application iframe.
+
+### 2026-12-17 — Highlight confirmed lottery outcomes in day cells and event details
+
+Show separate win and loss counts on mixed days, promote confirmed status above the product and use full width for event details. No inference from elapsed time or changes to data. Dashboard and LivePocket tests and private bundle checks passed. Candidate awaits private deployment.
