@@ -342,3 +342,7 @@ Add owner-only opening inventory with source references, tape conditions, three-
 ### 2026-12-17 — Verify owner release 11 and assert combined result and pickup labels
 
 Verified candidate login, existing data and calendar before updating the same self-only Apps Script deployment from version 10 to 11. Reopened the live page and verified persisted holdings, partial pricing and matching dashboard totals. No Cloud Run change. Daily job scheduled, unattended execution still unverified. Updated stale CI assertions to require both win and receipt labels on announcement day and no duplicate receipt on delivery day. All 14 intake tests passed locally.
+
+### 2026-12-18 — Add annual sale breakdown, reference records and single card pricing
+
+Add yearly and cumulative gains, separate sealed, pack and card totals, unknown basis controls, CSV, evidence supplements and isolated historical references. Connect dated single card prices by name, number, finish and lot with expiry. Tested in the multi-mail bundle with synthetic records for duplicates, loss, incomplete costs, rejected quotes and repeated sale. Owner candidate not deployed yet. No private records included. No Cloud Run changes.

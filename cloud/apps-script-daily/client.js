@@ -29,6 +29,13 @@ function show(result){
   header .tag{flex:none;margin-left:auto;padding:0;border:0;letter-spacing:normal}
   .tag a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 13px;font-size:14px;white-space:nowrap;color:#0b1220;background:#80e3c6;border-radius:12px;font-weight:bold}
   @media(max-width:340px){header{padding-inline:12px}.brand{gap:6px}.brand-mark{width:34px;height:34px}.tag a{font-size:13px;padding-inline:10px}}
+  .finance summary{padding:13px 0;cursor:pointer;color:#80e3c6}
+  .finance article{padding:12px 0;border-top:1px solid #345866;overflow-wrap:anywhere}
+  .finance small,.finance label{display:block;color:#b6c7db}
+  .finance textarea,.finance input{display:block;width:100%;font-size:16px;background:#101e30;color:white;border:1px solid #537085;padding:9px;border-radius:9px;margin:6px 0}
+  .finance h2{margin:0 0 10px}.finance p{font-size:14px;line-height:1.6}
+  .finance .btn{padding:11px;margin:7px 0}.finance strong{font-size:22px}
+  #annual{padding:0 0 15px;border:none;box-shadow:none}
   #box-prices summary{padding:14px 0;cursor:pointer;color:#80e3c6}
   #box-prices strong{font-size:22px}
   #box-prices article{border-top:1px solid #345866;padding:14px 0;overflow-wrap:anywhere}
@@ -64,6 +71,13 @@ function show(result){
   if(result.focus)$('#event-list')?.scrollIntoView();
 }
 host.addEventListener('click',e=>{
+  if(e.target.dataset.csv){
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob(['\uFEFF',e.target.nextElementSibling.value.replace(/\r?\n/g,'\r\n')],{type:'text/csv;charset=utf-8'}));
+    a.download='Toreca-Vault-'+e.target.dataset.csv+'.csv';
+    document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);return;
+  }
   if(e.target.id==='review-all'||e.target.id==='review-cancel'){
     const open=e.target.id==='review-all';
     $('#review-confirm').hidden=!open;
@@ -93,6 +107,7 @@ host.addEventListener('click',e=>{
 host.addEventListener('submit',e=>{
   e.preventDefault();
   const form=Object.fromEntries(new FormData(e.target));
+  if(e.target.dataset.action)return send(e.target.dataset.action,{},form);
   if(e.target.id==='price-form')return send('prices',{},form);
   if(e.target.id==='opening-form')return send('opening',{},form);
   send(e.target.querySelector('textarea')?'preview':'submit',{},form);

@@ -1,0 +1,91 @@
+import {dateToEpoch} from '../src/owner-single-buyback-view.js';
+const fmt=n=>n==null?'未確定':n.toLocaleString('ja-JP')+'円';
+const valid=n=>Number.isSafeInteger(n)&&n>=0;
+const amount=s=>{
+  if(!s)return null;
+  if(!/^\d{1,10}$/.test(s))throw Error('amount');
+  return Number(s);
+};
+const clean=v=>String(v??'').normalize('NFKC').trim();
+const groups=['BOX','パック','カード','その他'];
+const names=['BOX・未開封品','バラパック','シングル','その他'];
+const groupName=g=>names[groups.indexOf(g)]||'その他';
+const gain=r=>valid(r.gross)&&valid(r.cost)&&valid(r.fee)?r.gross-r.cost-r.fee:null;
+function sales(state){
+  const tx=state.transactions.filter(t=>t.type==='sale').map(t=>({
+    key:'tx-'+t.id,date:t.date,product:t.product,category:t.category,store:t.store,quantity:t.quantity,
+    gross:valid(t.total)?t.total:valid(t.price)?t.price*t.quantity:null,cost:t.acquisitionCost??null,fee:t.fee??null,source:'現台帳'
+  }));
+  return tx.concat(state.automation.salesRef||[]).map(r=>{
+    const fix=state.automation.expenses?.[r.key];
+    return fix?{...r,...fix}:r;
+  }).sort((a,b)=>b.date.localeCompare(a.date));
+}
+export function registerRefs(state,text,today){
+  const prior=state.automation.salesRef??=[];
+  const all=sales(state);
+  let n=0;
+  for(const line of text.trim().split(/\r?\n/)){
+    const f=line.split('|').map(clean);
+    const [key,date,category,product,store,q,gross,cost,fee,old]=f;
+    if(f.length!==10||! /^(old|review)-[a-zA-Z0-9_-]{1,64}$/.test(key)||!Number.isFinite(dateToEpoch(date))||date>today||
+      !groups.includes(category)||!product||!store||!amount(gross)||q&&!amount(q)||old&&!/^-?\d{1,10}$/.test(old))throw Error('row');
+    const row={key,date,category,product,store,quantity:amount(q),gross:amount(gross),cost:amount(cost),fee:amount(fee),old:old?Number(old):null,
+      source:key.startsWith('review-')?'受付・照合待ち':'旧台帳'};
+    const prev=prior.find(r=>r.key===key);
+    if(prev&&JSON.stringify(prev)===JSON.stringify(row))continue;
+    if(prev||all.some(r=>r.date===date&&r.gross===row.gross&&r.product===product&&r.store===store))throw Error('duplicate');
+    prior.push(row);all.push(row);n++;
+  }
+  return n;
+}
+export function supplement(state,form){
+  const row=sales(state).find(r=>r.key===form.key);
+  if(!row||row.source==='受付・照合待ち')throw Error('source');
+  const cost=amount(clean(form.cost)),fee=amount(clean(form.fee));
+  const note=clean(form.note);
+  if(!note||note.length>160||cost===null||fee===null||valid(row.cost)&&row.cost!==cost||valid(row.fee)&&row.fee!==fee)throw Error('conflict');
+  if(gain(row)!==null)return 0;
+  (state.automation.expenses??={})[row.key]={cost,fee,note};
+  return 1;
+}
+const csvCell=v=>{
+  const s=String(v??'');
+  return '"'+(typeof v==='string'&&/^\s*[=+@\-]/.test(s)?"'":'')+s.replaceAll('"','""')+'"';
+};
+function csv(rows){
+  return [['照合ID','出典','日付','区分','商品','店舗','数量','売上','売却分原価','費用合計','確認済み純利益','旧表示利益','根拠'],
+    ...rows.map(r=>[r.key,r.source,r.date,groupName(r.category),r.product,r.store,r.quantity,r.gross,r.cost,r.fee,gain(r),r.old,r.note])]
+    .map(row=>row.map(csvCell).join(',')).join('\r\n');
+}
+function totals(label,rows){
+  const settled=rows.filter(r=>gain(r)!==null);
+  const sum=(field,rs)=>rs.reduce((a,r)=>a+field(r),0);
+  const pending=rows.length-settled.length;
+  const old=rows.filter(r=>r.old!=null);
+  return '<article><b>'+label+' · '+rows.length+'件</b><p>売上 '+fmt(rows.every(r=>valid(r.gross))?sum(r=>r.gross,rows):null)+
+    '<br>純利益 '+(pending?'未確定':'')+(settled.length?(pending?'（確認分 '+fmt(sum(gain,settled))+'）':fmt(sum(gain,settled))):pending?'':'取引なし')+
+    '</p><small>確認分の原価 '+fmt(settled.length?sum(r=>r.cost,settled):null)+' · 費用 '+fmt(settled.length?sum(r=>r.fee,settled):null)+
+    '<br>未確定 '+pending+'件'+(old.length?' · 旧表示利益 '+fmt(sum(r=>r.old,old))+'（'+old.length+'件）':'')+'</small></article>';
+}
+export function accounts(state,esc,today){
+  const all=sales(state),pending=all.filter(r=>r.source==='受付・照合待ち'),rows=all.filter(r=>r.source!=='受付・照合待ち');
+  const years=[...new Set([today.slice(0,4),...all.map(r=>r.date.slice(0,4))])].sort().reverse();
+  const parts=rs=>totals('シングルを除く',rs.filter(r=>r.category!=='カード'))+totals('シングル込み',rs)+
+    groups.map(g=>rs.some(r=>r.category===g)?totals(groupName(g),rs.filter(r=>r.category===g)):'').join('');
+  const detail=r=>'<article>'+esc(r.date)+' · '+esc(r.store)+' · '+esc(r.source)+'<br><b>'+esc(r.product)+'</b> '+(r.quantity==null?'':r.quantity+'点')+
+    '<br>売上 '+fmt(r.gross)+' · 純利益 '+fmt(gain(r))+'<br><small>原価 '+fmt(r.cost)+' · 費用 '+fmt(r.fee)+' '+esc(r.note||'')+'</small>'+
+    (gain(r)===null&&r.source!=='受付・照合待ち'?'<details><summary>原価・費用を補足</summary><form data-action="supplement"><input name="key" type="hidden" value="'+esc(r.key)+'">'+
+      [['cost','売却分の原価合計',r.cost],['fee','送料・手数料などの合計',r.fee]].map(([name,label,v])=>'<label>'+label+'（円）<input name="'+name+'" type="number" required min="0" '+(valid(v)?'readonly value="'+v+'"':'')+'></label>').join('')+
+      '<label>根拠・内訳<input required name="note" maxlength="160"></label><button class="btn">補足を保存</button></form></details>':'')+'</article>';
+  const download=(rs,y)=>'<button class="btn" data-csv="'+y+'">明細CSVを保存</button><textarea hidden>'+escCSV(csv(rs))+'</textarea>';
+  return '<section class="panel finance" id="annual"><h2>売却収支</h2><p>1月〜12月 · 売上から売却分の原価と費用を引いて集計。旧表示利益は参考値です。照合待ちは集計外です。</p>'+
+    '<details><summary>累計 · '+rows.length+'件</summary>'+parts(rows)+'</details>'+
+    years.map(y=>{
+      const rs=rows.filter(r=>r.date.startsWith(y+'-'));
+      return '<details><summary>'+esc(y)+'年 · '+rs.length+'件</summary>'+parts(rs)+(rs.length?download(rs,y)+'<details><summary>売却明細と未確定の内訳</summary>'+rs.map(detail).join('')+'</details>':'')+'</details>';
+    }).join('')+
+    (pending.length?'<details><summary>照合待ち · '+pending.length+'件（集計外）</summary>'+download(pending,'pending')+pending.map(detail).join('')+'</details>':'')+
+    '<details><summary>過去の売却を参照用に追加</summary><p>在庫・取引履歴には追加しません。原価・費用は不明なら空欄にします。</p><form data-action="refs"><label>売却参照データ<textarea name="rows" rows="4" required maxlength="7400" placeholder="old-ID|日付|区分|商品|店|数量|売上|原価|費用|旧表示利益"></textarea></label><button class="btn">参照用に保存</button></form></details></section>';
+}
+function escCSV(s){return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')}

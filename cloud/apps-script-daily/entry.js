@@ -1,3 +1,5 @@
+import {accounts,registerRefs,supplement} from './accounts.js';
+import {singlePanel,stockCards,cardQuotes} from './singles.js';
 import {updatePrices,pricePanel,opening} from './prices.js';
 import {emptyV2,validateState} from '../../v2/core.js';
 import {renderDashboard} from '../src/dashboard-view.js';
@@ -73,11 +75,16 @@ function page(state,opts={},message=''){
   const badge='<div class="warning" id="mail">'+(TV_MULTI?'抽選メール':'LivePocket')+' · '+(enabled?'1時間ごと':'自動確認オフ')+'<br>'+mail+
     '<br><button id="sync" class="btn">'+(enabled?'今すぐ確認':'自動取込を開始')+'</button>'+reviewList+'</div>';
   const now=new Date();
-  const html=renderDashboard(state,state.revision,String(opts.month||''),now,String(opts.type||'all'),'',{
+  const display={...state,transactions:state.transactions.map(t=>{
+    const add=state.automation.expenses?.['tx-'+t.id];
+    return add?{...t,acquisitionCost:add.cost,fee:add.fee}:t;
+  })};
+  const html=renderDashboard(display,state.revision,String(opts.month||''),now,String(opts.type||'all'),'',{
     reporting:true,selectedDate:String(opts.date||'')})
-    .replace('<div class="metrics">',match=>pricePanel(state,esc,now)+match)
+    .replace('<div class="metrics">',match=>pricePanel(state,esc,now)+singlePanel(state,esc,now)+match)
+    .replace('<section class="panel" id="history">',m=>m+accounts(state,esc,today()))
     .replace('STAGING · ','').replace('<main id="top">','<main id="top">'+(TV_MAIL?badge:'')+pendingPanel(state)).replace('Toreca Vault · ステージング','Toreca Vault')
-    .replace(/<div class="warning">.*?<\/div>/,'<div class="warning">本人限定 · この台帳の登録分のみ集計しています。旧版のデータは含みません。</div>');
+    .replace(/<div class="warning">.*?<\/div>/,'<div class="warning">本人限定 · この台帳の登録分のみ集計しています。過去の参照分を含む年別収支は履歴から確認できます。</div>');
   return {html,message,view:['inventory','calendar','history'].includes(opts.view)?opts.view:'top',focus:!!opts.date};
 }
 
@@ -132,6 +139,19 @@ export function request(input){
   try{
     const store=PropertiesService.getUserProperties();
     const state=read(store);
+    if(['refs','cards','stockCards','supplement'].includes(action)){
+      const history=action==='refs'||action==='supplement';
+      const view=history?{view:'history'}:{};
+      let n;
+      try{
+        n=action==='refs'?registerRefs(state,form.rows,today()):action==='cards'?cardQuotes(state,form.rows,today()):
+          action==='stockCards'?stockCards(state,form.rows,today()):supplement(state,form);
+      }catch{return page(read(store),view,'未反映です。型番・加工・日付・金額・照合IDを確認してください。')}
+      if(!n)return page(state,view,'追加・変更はありません。');
+      state.revision++;
+      const result=save(store,state);
+      return page(result,view,(action==='cards'?'シングル価格 ':action==='refs'?'参照明細 ':action==='stockCards'?'保有カード ':'収支補足 ')+n+(action==='stockCards'?'枚':'件')+'を保存しました。');
+    }
     if(action==='opening'||action==='prices'){
       const isPrice=action==='prices';
       let n;
@@ -188,6 +208,13 @@ export function request(input){
       const digest=hash(JSON.stringify(command));
       const prior=state.transactions.find(t=>t.requestId===id);
       if(prior)return page(state,{view:'history'},prior.reportDigest===digest?'反映済みです。重複登録していません。':'同じ取引番号で内容が異なるため、追加していません。別取引の場合のみ識別番号を指定してください。');
+      if(command.type==='sale'&&!form.separate&&state.automation.salesRef?.some(r=>r.date===command.date&&r.gross===command.quantity*command.unitPrice&&r.category===command.category))
+        return report(form,'参照明細に同日・同分類・同額の売却があります。別取引の場合のみ識別番号を指定してください。');
+      if(command.type==='sale'&&command.category==='カード'){
+        const matching=state.inventoryLots.filter(l=>l.category==='カード'&&plainValue(l.product).toLowerCase()===plainValue(command.product).toLowerCase()
+          &&(!command.cardSet||plainValue(l.set).toLowerCase()===plainValue(command.cardSet).toLowerCase()));
+        if(new Set(matching.map(l=>l.variant||'通常')).size>1)throw Error('ambiguous finish');
+      }
       plan=applyChatCommand(state,command);
       if(plan.duplicate)return page(state,{view:'history'},'処理済みです。');
       const tx=plan.state.transactions.find(t=>t.requestId===id);
