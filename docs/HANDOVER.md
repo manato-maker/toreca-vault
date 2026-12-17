@@ -366,3 +366,7 @@ Default current ungraded and legacy good singles to mint on read and preserve co
 ### 2026-12-18 — Verify owner release 14
 
 Confirmed owner-only candidate calendar, existing valuation and default grades before updating the same URL to version 14. Verified a dated quote, combined totals and preserved sale proceeds after reload. No Cloud Run change. Version 13 remains available for rollback. The scheduled check has not yet been observed unattended.
+
+### 2026-12-18 — Reconcile reference sales and confirm pending card finishes
+
+Add source notes, gross margins, partial expense evidence, optional travel allocation and card finish confirmation. Unknown costs remain unresolved. The multi-mail bundle verification and 55 regression tests passed locally including isolated replay checks. Owner deployment still at version 14 pending preview. Prices require dated matching sources.

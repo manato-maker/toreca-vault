@@ -1,5 +1,5 @@
-import {pastReceipt,accounts,registerRefs,supplement} from './accounts.js';
-import {defaultCardGrades,singlePanel,stockCards,cardQuotes} from './singles.js';
+import {saleSummary,pastReceipt,accounts,registerRefs,supplement} from './accounts.js';
+import {confirmVariant,defaultCardGrades,singlePanel,stockCards,cardQuotes} from './singles.js';
 import {updatePrices,pricePanel,opening} from './prices.js';
 import {emptyV2,validateState} from '../../v2/core.js';
 import {renderDashboard} from '../src/dashboard-view.js';
@@ -82,7 +82,7 @@ function page(state,opts={},message=''){
   })};
   const html=renderDashboard(display,state.revision,String(opts.month||''),now,String(opts.type||'all'),'',{
     reporting:true,selectedDate:String(opts.date||'')})
-    .replace('<div class="metrics">',match=>pricePanel(state,esc,now)+singlePanel(state,esc,now)+match)
+    .replace('<div class="metrics">',match=>pricePanel(state,esc,now)+singlePanel(state,esc,now)+saleSummary(state)+match)
     .replace('<section class="panel" id="history">',m=>m+accounts(state,esc,today()))
     .replace('STAGING · ','').replace('<main id="top">','<main id="top">'+(TV_MAIL?badge:'')+pendingPanel(state)).replace('Toreca Vault · ステージング','Toreca Vault')
     .replace(/<div class="warning">.*?<\/div>/,'<div class="warning">本人限定 · この台帳の登録分のみ集計しています。過去の参照分を含む年別収支は履歴から確認できます。</div>');
@@ -141,18 +141,18 @@ export function request(input){
   try{
     const store=PropertiesService.getUserProperties();
     const state=read(store);
-    if(['pastReceipt','refs','cards','stockCards','supplement'].includes(action)){
+    if(['variant','pastReceipt','refs','cards','stockCards','supplement'].includes(action)){
       const history=action==='pastReceipt'||action==='refs'||action==='supplement';
       const view=history?{view:'history'}:{};
       let n;
       try{
-        n=action==='pastReceipt'?pastReceipt(state,form.rows,hash):action==='refs'?registerRefs(state,form.rows,today()):action==='cards'?cardQuotes(state,form.rows,today()):
+        n=action==='variant'?confirmVariant(state,form):action==='pastReceipt'?pastReceipt(state,form.rows,hash):action==='refs'?registerRefs(state,form.rows,today()):action==='cards'?cardQuotes(state,form.rows,today()):
           action==='stockCards'?stockCards(state,form.rows,today()):supplement(state,form);
       }catch{return page(read(store),view,'未反映です。型番・加工・日付・金額・照合IDを確認してください。')}
       if(!n)return page(state,view,'追加・変更はありません。');
       state.revision++;
       const result=save(store,state);
-      return page(result,view,(action==='pastReceipt'?'棚卸前の売却 ':action==='cards'?'シングル価格 ':action==='refs'?'参照明細 ':action==='stockCards'?'保有カード ':'収支補足 ')+n+(action==='stockCards'?'枚':'件')+'を保存しました。');
+      return page(result,view,(action==='variant'?'版の確認 ':action==='pastReceipt'?'棚卸前の売却 ':action==='cards'?'シングル価格 ':action==='refs'?'参照明細 ':action==='stockCards'?'保有カード ':'収支補足 ')+n+(action==='stockCards'?'枚':'件')+'を保存しました。');
     }
     if(action==='opening'||action==='prices'){
       const isPrice=action==='prices';

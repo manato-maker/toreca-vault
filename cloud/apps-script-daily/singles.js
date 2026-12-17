@@ -46,7 +46,7 @@ export function cardQuotes(state,text,today){
     const age=dateToEpoch(today)-dateToEpoch(date);
     if(fields.length!==6||!valid(set)||!product||!variant||variant==='要確認'||!/^[1-9]\d{0,7}$/.test(amount)||
       !Number.isFinite(age)||age<0||age>=7*86400000||
-      !/^https:\/\/(?:premium\.gamepedia\.jp\/pokeca\/card\/|(?:www\.)?cardrush-pokemon\.jp\/|(?:www\.)?kaitori-toretoku\.jp\/)[A-Za-z0-9%_.?=&+/-]+$/.test(url))throw Error('invalid quote');
+      !/^https:\/\/(?:premium\.gamepedia\.jp\/pokeca\/(?:card\/|card-list\?page=)|(?:www\.)?cardrush-pokemon\.jp\/|(?:www\.)?kaitori-toretoku\.jp\/)[A-Za-z0-9%_.?=&+/-]+$/.test(url))throw Error('invalid quote');
     const matches=available.filter(l=>priceKey(l)===priceKey({product,set,variant})&&l.condition==='美品'&&!l.identityNeedsReview);
     if(!matches.length)throw Error('not held');
     for(const l of matches){
@@ -69,10 +69,24 @@ export function singlePanel(state,esc,now){
     const q=ownerSingleReportedOffersForLot(state.marketQuotes,l,now).sort((a,b)=>b.price-a.price)[0];
     if(q){total+=q.price*l.quantity;covered+=l.quantity}
     return '<article><b>'+esc(l.product)+'</b> × '+l.quantity+'<br>'+esc(l.set||'型番未確認')+' · '+esc(finish(l))+' · '+esc(l.condition||'状態未確認')+
-      '<br>'+(q?yen(q.price)+' / 枚 · '+esc(q.reportedDate)+'<br>'+(q.link?'<a target="_blank" rel="noopener noreferrer" href="'+esc(q.link)+'">'+esc(q.sourceStore)+'</a>':esc(q.sourceStore)):'価格未確認')+'</article>';
+      '<br>'+(q?yen(q.price)+' / 枚 · '+esc(q.reportedDate)+'<br>'+(q.link?'<a target="_blank" rel="noopener noreferrer" href="'+esc(q.link)+'">'+esc(q.sourceStore)+'</a>':esc(q.sourceStore)):'価格未確認')+picker(l,esc)+'</article>';
   }).join('');
   return '<section class="panel finance"><h2>シングルの参考評価額</h2><strong>'+(covered?yen(total):'未算定')+'</strong> · '+covered+'/'+count+'枚'+
     '<details><summary>カード別の買取価格</summary><p>型番・加工・状態が一致する調査価格。掲載日から7日以内の参考値だけを合算します。</p>'+list+
     '<details><summary>シングル価格を更新</summary><form data-action="cards"><label>シングル買取データ<textarea name="rows" required rows="4" maxlength="7200" placeholder="商品|型番|加工|単価|掲載日|出典URL"></textarea></label><button class="btn">シングル価格を反映</button></form></details>'+
     (!count&&!state.automation.cardOpening&&!state.transactions.some(t=>t.category==='カード'&&t.source!=='past-receipt')?'<details><summary>初回のみ · シングル現物登録</summary><form data-action="stockCards"><label>保有カードデータ<textarea required name="rows" rows="4" placeholder="商品|型番|加工|枚数|原価単価"></textarea></label><button class="btn">保有分のみ登録</button></form></details>':'')+'</details></section>';
+}
+const variants=['通常','ミラー','モンスターボールミラー','マスターボールミラー','袋入り未開封','開封済み'];
+function picker(l,esc){
+  if(finish(l)!=='要確認'||!valid(l.set))return '';
+  return '<form data-action="variant"><input type="hidden" name="id" value="'+esc(l.id)+'"><label>'+esc(l.set)+' の版<select required name="variant"><option value="">版を選択</option>'+
+    variants.map(v=>'<option>'+v+'</option>').join('')+'</select></label><button class="btn">'+esc(l.product)+'の版を保存</button></form>';
+}
+export function confirmVariant(state,{id,variant}){
+  const lots=cards(state),lot=lots.find(l=>l.id===id);
+  if(!lot||!valid(lot.set)||!variants.includes(variant))throw Error('variant');
+  if(finish(lot)===variant)return 0;
+  if(finish(lot)!=='要確認'||lots.some(l=>code(l.set)===code(lot.set)&&finish(l)===variant))throw Error('conflict');
+  lot.variant=variant;
+  return 1;
 }
