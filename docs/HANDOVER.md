@@ -370,3 +370,7 @@ Confirmed owner-only candidate calendar, existing valuation and default grades b
 ### 2026-12-18 — Reconcile reference sales and confirm pending card finishes
 
 Add source notes, gross margins, partial expense evidence, optional travel allocation and card finish confirmation. Unknown costs remain unresolved. The multi-mail bundle verification and 55 regression tests passed locally including isolated replay checks. Owner deployment still at version 14 pending preview. Prices require dated matching sources.
+
+### 2026-12-18 — Apply owner blank fee rule and guard BOX prices
+
+Version 15 was deployed to the unchanged owner-only URL after preview. Readback verified variant, annual references, isolated ledger and stock counts. Version 16 candidate treats empty sale fees as zero for reporting only, preserves missing costs and allows subsequent fees. Restrict price list to held goods and reject explicit cartons or fourfold jumps against matching regular quotes. Local multi-mail tests passed including later fee entry and price checks. A first price without a comparator still requires unit review.

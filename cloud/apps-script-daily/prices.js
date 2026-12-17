@@ -18,6 +18,7 @@ export function updatePrices(state,text,now=Date.now()){
     const match=/^https:\/\/x\.com\/(mimi_kaitori|cardshop_allium|AMTAF_SHOP)\/status\/(\d{19})$/i.exec(postUrl);
     if(!match||!product||product.length>180||fields.length>5||!['あり','なし','テープ付き','テープなし','未開封','対象外'].includes(condition)
       ||!/^\d{1,7}$/.test(amount)||+amount<1||!['','限定','終了','当日'].includes(flag))throw Error('行の形式や出典を確認してください');
+    if(/カートン|carton|ケース販売/i.test(product))throw Error('BOX単価を確認してください');
     const ms=Math.floor(Number(match[2])/4194304)+1288834974657;
     const postedAt=stamp(ms);
     if(ms>now+60000||now-ms>7*86400000)throw Error('投稿日時が対象外です');
@@ -31,6 +32,8 @@ export function updatePrices(state,text,now=Date.now()){
     }
     const prev=rows.get(id(q));
     if(prev&&prev.postedAt>postedAt)continue;
+    if(flag!=='終了'&&[...rows.values()].some(v=>key(v.product)===key(product)&&v.condition===condition&&v.status==='verified'&&!v.quoteType&&+amount>=4*v.price))
+      throw Error('単価が大幅に上昇しています。カートン価格を確認してください');
     if(prev&&prev.postedAt===postedAt){
       if(JSON.stringify(prev)===JSON.stringify(q))continue;
       if(flag!=='終了')throw Error('同時刻の価格が競合しています');
@@ -54,7 +57,7 @@ export function pricePanel(state,esc,now){
   };
   for(const l of state.inventoryLots)if(l.category==='BOX'&&l.quantity>0)add(l,l.quantity);
   const quotes=state.marketQuotes;
-  for(const q of quotes.filter(managed))add(q,0);
+
   let total=0,count=0,covered=0;
   const cards=[...groups.values()].map(l=>{
     const best=buybackForLot(quotes,l,now);

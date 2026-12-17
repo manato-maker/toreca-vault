@@ -78,12 +78,15 @@ function page(state,opts={},message=''){
   const now=new Date();
   const display={...state,transactions:state.transactions.map(t=>{
     const add=state.automation.expenses?.['tx-'+t.id];
-    return add?{...t,acquisitionCost:add.cost,fee:add.fee}:t;
+    if(t.type!=='sale')return t;
+    const extra=state.automation.travel?.['tx-'+t.id]?.value??0;
+    return {...t,acquisitionCost:add?.cost??t.acquisitionCost,fee:(add?.fee??t.fee??0)+extra};
   })};
   const html=renderDashboard(display,state.revision,String(opts.month||''),now,String(opts.type||'all'),'',{
     reporting:true,selectedDate:String(opts.date||'')})
     .replace('<div class="metrics">',match=>pricePanel(state,esc,now)+singlePanel(state,esc,now)+saleSummary(state)+match)
     .replace('<section class="panel" id="history">',m=>m+accounts(state,esc,today()))
+    .replace('確定売却益','売却益（原価判明分）').replace('件の原価・費用確認済み売却','件の原価判明 · 費用空欄は0円').replaceAll('確定利益 ','純利益 ')
     .replace('STAGING · ','').replace('<main id="top">','<main id="top">'+(TV_MAIL?badge:'')+pendingPanel(state)).replace('Toreca Vault · ステージング','Toreca Vault')
     .replace(/<div class="warning">.*?<\/div>/,'<div class="warning">本人限定 · この台帳の登録分のみ集計しています。過去の参照分を含む年別収支は履歴から確認できます。</div>');
   return {html,message,view:['inventory','calendar','history'].includes(opts.view)?opts.view:'top',focus:!!opts.date};
