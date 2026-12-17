@@ -37,6 +37,7 @@ export function scan(initial,stage=()=>{}){
   let state=initial;
   const processed=new Map(initial.automation.livePocketSeen||[]);
   const reviews=initial.automation.mailReviews||[];
+  const retry=new Set(reviews.filter(r=>r.domain==='livepocket.jp'&&processed.get(r.key)==='review').map(r=>r.key));
   const start=Date.now();
   let pageToken,remaining=false,added=0,checked=0,pages=0;
   do{
@@ -44,14 +45,14 @@ export function scan(initial,stage=()=>{}){
     const result=Gmail.Users.Messages.list('me',{q:query,maxResults:100,...(pageToken?{pageToken}:{})});
     for(const {id} of result.messages||[]){
       const key=digest(id);
-      if(processed.has(key))continue;
+      if(processed.has(key)&&!retry.delete(key))continue;
       if(checked>=40||Date.now()-start>35000){remaining=true;break}
       stage("取得");
       const msg=Gmail.Users.Messages.get('me',id,{format:'full',fields:'id,internalDate,payload'});
       if(msg.id!==id)throw Error('message mismatch');
       checked++;
       const markReview=()=>{
-        processed.set(key,'review');
+        processed.set(key,'review-v2');
         const when=Number(msg.internalDate);
         const date=Number.isFinite(when)?new Date(when+32400000).toISOString().slice(0,10):'';
         const domain=String(msg.payload?.headers?.find(h=>h.name.toLowerCase()==='from')?.value||'').match(/@([a-z0-9.-]{3,90})>?$/i)?.[1]||'送信元未確認';
@@ -87,7 +88,7 @@ export function scan(initial,stage=()=>{}){
   if(pageToken)remaining=true;
   if(checked){
     state.automation.livePocketSeen=[...processed].slice(-1500);
-    state.automation.mailReviews=reviews.slice(-150);
+    state.automation.mailReviews=reviews.filter(r=>!['ok','ignore'].includes(processed.get(r.key))).slice(-150);
   }
   return {state,checked,added,remaining,review:state.automation.mailReviews?.length||0};
 }

@@ -77,6 +77,16 @@ assert.equal(saved.lotteries[0].resultDate,'2026-12-17');
 assert.equal(saved.transactions.length,0);
 assert.equal(saved.inventoryLots.length,0);
 assert.ok(!JSON.stringify(saved).includes('1000000001'));
+const oldKey=saved.automation.mailReviews[0].key;
+saved.automation.livePocketSeen.find(pair=>pair[0]===oldKey)[1]='review';
+const closed=createHash('sha256').update('closed').digest('hex');
+saved.automation.livePocketSeen.push([closed,'review']);
+env.Vault_.save(store,saved);
+env.Gmail.Users.Messages.list=()=>({messages:['win','entry','bad','closed'].map(id=>({id}))});
+env.hourlyLivePocket_();
+env.hourlyLivePocket_();
+assert.equal(fetches,4);
+assert.equal(env.Vault_.read(store).automation.mailReviews.length,1);
 console.log('PASS Gmail: DMARC, reverse notification, replay, single trigger, no stock');
 if(process.env.TV_BUILD_MAIL==='multi'){
   const messages=[

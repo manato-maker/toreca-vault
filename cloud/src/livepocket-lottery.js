@@ -44,6 +44,12 @@ export function parseLivePocketLottery({ from = '', authenticated = false, inter
       const branch = line.trim().match(/^(?:チケット名:\s*)?【([^【】]{1,90}店)】/)?.[1]
         || line.trim().match(/^(?:チケット名:\s*)?([^:【】]{1,90}店)\s*:\s*[¥￥]\s*\d/)?.[1];
       if (branch) branches.add(branch);
+      else {
+        // Ticket-only branch or branch followed by a labelled card product.
+        const plainBranch = line.trim().match(/^チケット名:[ \t]*([^:【】店]{1,89}店)$/)?.[1]
+          || line.trim().match(/^(?:チケット名:[ \t]*)?([^:【】店]{1,89}店)[ \t]+ポケモンカード[^店\n]*$/)?.[1];
+        if (plainBranch && !/各店$|全店$|[、,\/・]|または|いずれか/.test(plainBranch)) branches.add(plainBranch);
+      }
     }
     const chain = venue.split(/[ (]/)[0];
     const [branch] = branches;

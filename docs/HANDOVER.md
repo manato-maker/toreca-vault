@@ -302,3 +302,7 @@ orders and sales. Hosted authorization, rollout and actual sync pending.
 ### 2026-12-17 — Handle native Gmail bytes and display bounded failure categories
 
 Version 05 was authorized and deployed privately. First sync returned an error with no change in the displayed revision or hourly status. Accept byte arrays as well as encoded body strings. Surface only fixed stage and failure names. Local synthetic ledger, mixed byte formats and multi-store tests passed. Candidate and scheduled delivery still need hosted verification.
+
+### 2026-12-17 — Support plain selected branches on nationwide tickets
+
+Private version 06 passed manual Gmail sync, repeat scan, calendar and unchanged stock/history readback. The hourly trigger was registered but unattended execution is unverified. Handle unbracketed branch-only and branch plus card-product tickets, rejecting ambiguous selections. Revisit only unresolved LivePocket review records from the earlier parser once. Local parser and bundle tests passed including duplicate, auth and closed review safeguards. Candidate pending private rollout. Cloud Run unchanged.

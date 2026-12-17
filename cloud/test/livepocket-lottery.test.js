@@ -148,3 +148,13 @@ test('nationwide venues use the selected branch and recognize an explicit ticket
   assert.equal(parseLivePocketLottery({...win,text:win.text+'\n東店：￥0'}).draft,undefined);
   assert.equal(parseLivePocketLottery({...win,text:win.text.replace('ご当選されました','ご当選された場合')}).draft,undefined);
 });
+
+test('unbracketed nationwide tickets require a unique selected branch',()=>{
+  const msg=mail({store:'架空チェーン（全国各地）',result:'落選'});
+  const parse=line=>parseLivePocketLottery({...msg,text:msg.text.replace('（大阪府）','')+'\n'+line}).draft?.command.store;
+  for(const ticket of ['チケット名：中央店','チケット名：中央店 ポケモンカード【商品】','中央店 ポケモンカード【商品】：￥0']){
+    assert.equal(parse(ticket),'架空チェーン 中央店');
+    assert.equal(parse(ticket+'\nチケット名：西店'),undefined);
+  }
+  for(const ticket of ['チケット名：各店','チケット名：東店 または 西店','チケット名：中央店 不明'])assert.equal(parse(ticket),undefined);
+});
