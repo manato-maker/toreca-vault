@@ -378,3 +378,7 @@ Version 15 was deployed to the unchanged owner-only URL after preview. Readback 
 ### 2026-12-18 — Record owner version 16 deployment verification
 
 Version 16 is live at the unchanged owner-only Apps Script deployment. Version 15 remains available for rollback. Candidate and production readbacks verified the existing revision, holdings, calendar, individual sale sums and annual totals. GitHub checks passed. CSV generation tested locally, browser download completion not observed. A scheduled price refresh and new incoming mail still require fresh live events. No Cloud Run changes or permission expansion.
+
+### 2026-12-18 — Add owner handoff receipt lookup and preserve pending links
+
+An optional ticket now follows a mobile report through holding and receipt, with read-only status lookup. It cannot bypass existing transaction matching. Restored pending form IDs after the grade guidance changed the form label. Documented the private checkpoint protocol for future agents. Verified the multi-mail bundle with simulated interruption, replay, held orders, dismissed reviews and read-only checks, plus 55 local regressions. Owner deployment still at v16 pending preview. No background access to chats or new OAuth scopes.

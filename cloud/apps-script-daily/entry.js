@@ -41,11 +41,31 @@ export function save(store,state){
 
 const plainValue=s=>String(s??'').normalize('NFKC').trim();
 const esc=s=>plainValue(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+// Independent from "separate": changing a handoff ID must never create a new sale.
+const validTicket=id=>/^TV-\d{6}-[A-Z0-9]{5,16}$/.test(id);
+const ticketOf=form=>plainValue(form.ticket).toUpperCase();
+function ticketStatus(state,id){
+  if(!validTicket(id))return '受付IDは TV-日付6桁-英数字5〜16文字で入力してください。';
+  const tx=state.transactions.find(t=>t.ticket===id);
+  const pending=state.automation.pending?.find(p=>p.form.ticket===id);
+  const item=tx||pending?.form;
+  if(!item)return id+(state.automation.dismissedTickets?.includes(id)?' · 待ち一覧から除外済み。履歴を確認してください。':' · 該当なし。再送前に日付・商品・店舗・数量でも照合してください。');
+  const status=tx?'反映済み':item.kind==='注文'?'受取待ち':'確認待ち';
+  const kind=item.kind||({purchase:'購入・受取',sale:'売却',opening:'開封','condition-change':'状態変更'})[item.type]||'取引';
+  return [id,status,kind,item.date,item.store,item.product,'数量 '+item.quantity,tx?.total!=null?'合計 '+tx.total+'円':''].filter(Boolean).join(' · ');
+}
+function ticketPanel(state){
+  const count=state.transactions.filter(t=>t.ticket).length;
+  return '<details class="finance"><summary>引き継ぎ・受付IDの照合</summary><p>台帳の更新番号 '+state.revision+' · ID付き取引 '+count+'件 · 受取・確認待ち '+(state.automation.pending||[]).length+'件</p>'+
+    '<form data-action="lookupTicket"><label>照合する受付ID<input name="ticket" required maxlength="26" placeholder="TV-年月日6桁-英数字"></label><button class="btn">登録状況を確認</button></form>'+
+    '<small>照合だけでは在庫・履歴は変わりません。IDのない取引は履歴で確認できます。</small></details>';
+}
+
 function pendingPanel(state){
   const pending=state.automation.pending||[];
   if(!pending.length)return '';
   return '<section class="panel"><h2>受取・確認待ち（'+pending.length+'）</h2>'+pending.map(({id,form})=>
-    '<p>'+esc(form.date)+' · '+esc(form.kind)+'<br><strong>'+esc(form.product)+'</strong> '+esc(form.quantity)+
+    '<p>'+(form.ticket?esc(form.ticket)+'<br>':'')+esc(form.date)+' · '+esc(form.kind)+'<br><strong>'+esc(form.product)+'</strong> '+esc(form.quantity)+
     (form.category==='カード'?'枚':esc(form.category))+' · '+esc(form.store)+'</p>'+
     '<button class="btn" data-resume="'+id+'">'+(form.kind==='注文'?'受取を報告':'内容を確認')+'</button> '+
     '<button class="btn" data-dismiss="'+id+'">一覧から外す</button>').join('')+'</section>';
@@ -55,7 +75,7 @@ function hold(store,state,form,command){
   const id=hash((order?'order':'review')+command.requestId);
   const pending=state.automation.pending??=[];
   if(pending.some(row=>row.id===id)||state.transactions.some(t=>t.pendingId===id))return page(state,{},'同じ報告は受付済みです。追加していません。');
-  const fields=['kind','date','product','store','quantity','category','price','fee','condition','separate','cardSet'];
+  const fields=['kind','date','product','store','quantity','category','price','fee','condition','separate','cardSet','ticket'];
   pending.push({id,form:Object.fromEntries(fields.map(k=>[k,plainValue(form[k])]))});
   return page(save(store,state),{},order?'注文だけでは在庫は増えません。受取待ちに保存しました。':'在庫不足または対象が曖昧です。確認待ちに保存しました。');
 }
@@ -85,7 +105,7 @@ function page(state,opts={},message=''){
   const html=renderDashboard(display,state.revision,String(opts.month||''),now,String(opts.type||'all'),'',{
     reporting:true,selectedDate:String(opts.date||'')})
     .replace('<div class="metrics">',match=>pricePanel(state,esc,now)+singlePanel(state,esc,now)+saleSummary(state)+match)
-    .replace('<section class="panel" id="history">',m=>m+accounts(state,esc,today()))
+    .replace('<section class="panel" id="history">',m=>m+ticketPanel(state)+accounts(state,esc,today()))
     .replace('確定売却益','売却益（原価判明分）').replace('件の原価・費用確認済み売却','件の原価判明 · 費用空欄は0円').replaceAll('確定利益 ','純利益 ')
     .replace('STAGING · ','').replace('<main id="top">','<main id="top">'+(TV_MAIL?badge:'')+pendingPanel(state)).replace('Toreca Vault · ステージング','Toreca Vault')
     .replace(/<div class="warning">.*?<\/div>/,'<div class="warning">本人限定 · この台帳の登録分のみ集計しています。過去の参照分を含む年別収支は履歴から確認できます。</div>');
@@ -96,9 +116,10 @@ function report(values={},message=''){
   const html=reportPage(today(),values,message)
     .replace(/<script[^>]*><\/script>/g,'')
     .replace('内容を確認してください。注文は','シングルは指定なしで美品登録。売却時は査定結果と実際の単価を入力してください。注文は')
+    .replace('<button name="action" value="submit">',m=>'<details'+(values.ticket?' open':'')+'><summary>チャット連携（任意）</summary><label>引き継ぎ受付ID<input name="ticket" maxlength="26" value="'+esc(values.ticket)+'" '+(values.pendingId&&values.ticket?'readonly':'')+'></label><small>通常の報告は空欄のままで送信できます。</small></details>'+m)
     .replace('端末内で読み取り','端末内で確認')
     .replace('写真は送信されません。読み取った文字は送信前に編集できます。','写真は端末内だけで表示します。文字認識非対応の機種では商品・金額を入力してください。');
-  return {html:values.pendingId?html.replace('<small>内容を確認','<input type="hidden" name="pendingId" value="'+esc(values.pendingId)+'"><small>内容を確認'):html,view:'report'};
+  return {html:values.pendingId?html.replace('<select name="kind">',m=>'<input type="hidden" name="pendingId" value="'+esc(values.pendingId)+'">'+m):html,view:'report'};
 }
 
 export function home(){
@@ -178,12 +199,14 @@ export function request(input){
       state.automation.mailReviews=(state.automation.mailReviews||[]).filter(r=>r.key!==options.id);
       return page(save(store,state),{},'確認済みにしました。在庫と予定は変更していません。');
     }
+    if(action==='lookupTicket')return page(state,{view:'history'},ticketStatus(state,ticketOf(form)));
     if(action==='check')return page(state,{},checkStorage(store));
     const pending=state.automation.pending||[];
     const target=pending.find(row=>row.id===(action==='submit'?form.pendingId:options.id));
     if(action==='resume'||action==='dismiss'||(action==='submit'&&form.pendingId)){
       if(!target)return page(state,{},'すでに処理された報告です。履歴をご確認ください。');
       if(action==='dismiss'){
+        if(target.form.ticket)(state.automation.dismissedTickets??=[]).push(target.form.ticket);
         state.automation.pending=pending.filter(row=>row.id!==target.id);
         return page(save(store,state),{},'待ち一覧から外しました。取引履歴と在庫は変更していません。');
       }
@@ -200,6 +223,13 @@ export function request(input){
     }
     if(action!=='submit')return page(state,options);
 
+    const ticket=target?.form.ticket||ticketOf(form);
+    if(ticket){
+      if(!validTicket(ticket))return report(form,ticketStatus(state,ticket));
+      if(state.transactions.some(t=>t.ticket===ticket)||pending.some(p=>p!==target&&p.form.ticket===ticket)||state.automation.dismissedTickets?.includes(ticket))
+        return page(state,{view:'history'},'追加していません。'+ticketStatus(state,ticket));
+      form.ticket=ticket;
+    }
     if(form.date>today())return report(form,'未来の日付は登録できません。');
     let plan,command;
     try{
@@ -234,6 +264,7 @@ export function request(input){
         tx.breakdown=[{product:'買取査定 '+tx.assessment,amountYen:tx.total}];
       }
       tx.reportDigest=digest;
+      if(ticket)tx.ticket=ticket;
       if(target){
         tx.pendingId=target.id;
         plan.state.automation.pending=pending.filter(row=>row.id!==target.id);
