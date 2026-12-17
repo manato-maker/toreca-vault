@@ -56,6 +56,7 @@ function hold(store,state,form,command){
   return page(save(store,state),{},order?'注文だけでは在庫は増えません。受取待ちに保存しました。':'在庫不足または対象が曖昧です。確認待ちに保存しました。');
 }
 
+const reviewToken=reviews=>hash(JSON.stringify(reviews.map(r=>r.key)));
 function page(state,opts={},message=''){
   const user=PropertiesService.getUserProperties();
   const status=JSON.parse(user.getProperty('mailStatus')||'{}');
@@ -63,7 +64,11 @@ function page(state,opts={},message=''){
     '最終確認 '+status.at+' · 要確認 '+(state.automation.mailReviews||[]).length+'件'+(status.remaining?' · 続きあり':''):'未接続';
   const enabled=user.getProperty('hourly')==='yes';
   const reviews=state.automation.mailReviews||[];
-  const reviewList=reviews.length?'<details><summary>メール要確認 '+reviews.length+'件</summary>予定には未反映です。Gmailでご確認ください。'+reviews.map(r=>'<p>'+esc(r.date)+' · '+esc(r.domain)+' <button class="btn" data-checked="'+esc(r.key)+'">確認済みにする</button></p>').join('')+'</details>':'';
+  const reviewList=reviews.length?'<details><summary>メール要確認 '+reviews.length+'件</summary>'+
+    '<button class="btn" id="review-all" aria-expanded="false" aria-controls="review-confirm">すべて確認済みにする（'+reviews.length+'件）</button>'+
+    '<div id="review-confirm" hidden>この一覧から外します。Gmailの既読状態・予定・在庫は変わりません。'+
+    '<div><button class="btn" id="review-cancel">キャンセル</button> <button class="btn" data-batch="'+reviewToken(reviews)+'">'+reviews.length+'件を確認済みにする</button></div></div>'+
+    '予定には未反映です。Gmailでご確認ください。'+reviews.map(r=>'<p>'+esc(r.date)+' · '+esc(r.domain)+' <button class="btn" data-checked="'+esc(r.key)+'">確認済みにする</button></p>').join('')+'</details>':'';
   const badge='<div class="warning" id="mail">'+(TV_MULTI?'抽選メール':'LivePocket')+' · '+(enabled?'1時間ごと':'自動確認オフ')+'<br>'+mail+
     '<br><button id="sync" class="btn">'+(enabled?'今すぐ確認':'自動取込を開始')+'</button>'+reviewList+'</div>';
   const html=renderDashboard(state,state.revision,String(opts.month||''),new Date(),String(opts.type||'all'),'',{
@@ -124,6 +129,13 @@ export function request(input){
   try{
     const store=PropertiesService.getUserProperties();
     const state=read(store);
+    if(TV_MAIL && action==='checkedAll'){
+      const reviews=state.automation.mailReviews||[];
+      if(!reviews.length)return page(state,{},'要確認のメールはありません。');
+      if(options.token!==reviewToken(reviews))return page(state,{},'一覧が更新されたため変更していません。もう一度ご確認ください。');
+      state.automation.mailReviews=[];
+      return page(save(store,state),{},reviews.length+'件を確認済みにしました。Gmail・予定・在庫は変更していません。');
+    }
     if(TV_MAIL && action==='checked'){
       state.automation.mailReviews=(state.automation.mailReviews||[]).filter(r=>r.key!==options.id);
       return page(save(store,state),{},'確認済みにしました。在庫と予定は変更していません。');

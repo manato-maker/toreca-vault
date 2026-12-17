@@ -318,3 +318,7 @@ Use an indivisible mobile report button, flexible header, dark root canvas and f
 ### 2026-12-17 — Verify mobile report fix on private version 08
 
 Candidate and same owner-only endpoint both displayed a single 44px-high report link. Opened report, returned to dashboard and verified calendar navigation without submitting a transaction. No changes to storage, permissions or Cloud Run. Android Brave flashing outside the app remains unverified.
+
+### 2026-12-17 — Allow batch acknowledgement of the displayed mail review list
+
+Add inline confirmation and compare the displayed review digest under lock before clearing. Synthetic tests passed for stale lists, repeated confirmation, hourly replay and unchanged ledger. Candidate pending private deployment. Google-hosted notice is outside the application frame.

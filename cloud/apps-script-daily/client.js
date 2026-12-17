@@ -29,6 +29,11 @@ function show(result){
   header .tag{flex:none;margin-left:auto;padding:0;border:0;letter-spacing:normal}
   .tag a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 13px;font-size:14px;white-space:nowrap;color:#0b1220;background:#80e3c6;border-radius:12px;font-weight:bold}
   @media(max-width:340px){header{padding-inline:12px}.brand{gap:6px}.brand-mark{width:34px;height:34px}.tag a{font-size:13px;padding-inline:10px}}
+  #mail summary{padding:12px 0;cursor:pointer}
+  #mail details p{padding:10px 0;border-top:1px solid #5c4d39;overflow-wrap:anywhere}
+  #mail details button{min-height:44px;margin:6px 0;white-space:normal}
+  #mail #review-all{display:block;width:100%;background:#80e3c6;color:#0b1220;font-weight:bold;margin:0 0 12px}
+  #review-confirm{margin-bottom:12px}
   .bottom a[aria-current]{color:#80e3c6} #screen img{width:100%} #notice:empty{display:none} .btn{border:none;cursor:pointer}`;
   host.replaceChildren(...doc.body.childNodes);
   note.textContent=result.message||'';
@@ -52,6 +57,15 @@ function show(result){
   if(result.focus)$('#event-list')?.scrollIntoView();
 }
 host.addEventListener('click',e=>{
+  if(e.target.id==='review-all'||e.target.id==='review-cancel'){
+    const open=e.target.id==='review-all';
+    $('#review-confirm').hidden=!open;
+    $('#review-all').hidden=open;
+    $('#review-all').setAttribute('aria-expanded',String(open));
+    $(open?'#review-cancel':'#review-all').focus({preventScroll:true});
+    return;
+  }
+  if(e.target.dataset.batch)return send('checkedAll',{token:e.target.dataset.batch});
   if(e.target.dataset.checked)return send('checked',{id:e.target.dataset.checked});
   if(e.target.dataset.resume)return send('resume',{id:e.target.dataset.resume});
   if(e.target.dataset.dismiss){
