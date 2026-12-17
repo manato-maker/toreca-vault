@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
 const host=$('#screen'), note=$('#notice');
-let busy=false;
+let busy=false, retry=0;
 function send(action,options={},form={}){
   if(busy)return;
   busy=true;
@@ -8,11 +8,12 @@ function send(action,options={},form={}){
   window.scrollTo(0,0);
   google.script.run.withFailureHandler(()=>{
     busy=false;
+    if(action==='view' && retry++<1){setTimeout(()=>send(action,options),1500);return}
     note.textContent='処理結果を確認できません。再読み込みして履歴をご確認ください。';
   }).withSuccessHandler(show).vaultRequest({action,options,form});
 }
 function show(result){
-  busy=false;
+  busy=false;retry=0;
   const doc=new DOMParser().parseFromString(result.html,'text/html');
   $('#theme').textContent=doc.querySelector('style').textContent+
   ' [hidden]{display:none!important} .tag a{color:#0b1220;background:#80e3c6;border-radius:10px;padding:10px 15px;font-weight:bold} .bottom a[aria-current]{color:#80e3c6} #screen img{width:100%} #notice:empty{display:none} .btn{border:none;cursor:pointer}';
@@ -25,6 +26,7 @@ function show(result){
     for(const el of document.querySelectorAll('main > *')){
       el.hidden=(['calendar','inventory','history'].includes(el.id)?el.id:'top')!==result.view;
     }
+    if($('#sync'))$('#sync').onclick=()=>send('sync');
     const links=document.querySelectorAll('.bottom a');
     links[['top','inventory','calendar','history'].indexOf(result.view)]?.setAttribute('aria-current','page');
     if(result.view==='top'){
@@ -37,6 +39,11 @@ function show(result){
   if(result.focus)$('#event-list')?.scrollIntoView();
 }
 host.addEventListener('click',e=>{
+  if(e.target.dataset.resume)return send('resume',{id:e.target.dataset.resume});
+  if(e.target.dataset.dismiss){
+    if(e.target.textContent!=='外してよい'){e.target.textContent='外してよい';return}
+    return send('dismiss',{id:e.target.dataset.dismiss});
+  }
   const a=e.target.closest('a');
   if(!a)return;
   const href=a.getAttribute('href');

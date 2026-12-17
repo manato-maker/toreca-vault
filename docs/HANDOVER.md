@@ -261,3 +261,16 @@ namespace. Photo recognition requires browser TextDetector support.
 Run build.mjs with esbuild 0.25.12 on PATH, then verify.mjs. Local mock tests
 passed for purchases, opening, sales, retry and interrupted writes. Daily UI
 deployment, hosted verification and Gmail are outstanding at this commit.
+
+### 2026-12-17 — Hosted ledger and waiting reports
+
+The owner-only editor preview and deployment 03 passed separate user-property
+storage readback with duplicate synthetic purchase/sale, and the live ledger
+stayed empty. One first load during rollout failed, then a reload succeeded.
+Preview verified a calendar day and editable short-report fields. No Cloud Run
+or previous records changed. This update retries one failed read and saves
+orders and ambiguous stock reports separately until resumed. Offline is the
+default build. Alternate TV_BUILD_MAIL=yes plus mail-opt-in.json is for local
+tests only pending owner decision. No mailbox or trigger authorization granted.
+Both build variants passed verify.mjs with synthetic inputs, including DMARC
+rejection, replay and order receipt. Version 04 rollout still pending.

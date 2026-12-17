@@ -35,10 +35,38 @@ export function save(store,state){
   return read(store);
 }
 
+const plainValue=s=>String(s??'').normalize('NFKC').trim();
+const esc=s=>plainValue(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+function pendingPanel(state){
+  const pending=state.automation.pending||[];
+  if(!pending.length)return '';
+  return '<section class="panel"><h2>受取・確認待ち（'+pending.length+'）</h2>'+pending.map(({id,form})=>
+    '<p>'+esc(form.date)+' · '+esc(form.kind)+'<br><strong>'+esc(form.product)+'</strong> '+esc(form.quantity)+
+    (form.category==='カード'?'枚':esc(form.category))+' · '+esc(form.store)+'</p>'+
+    '<button class="btn" data-resume="'+id+'">'+(form.kind==='注文'?'受取を報告':'内容を確認')+'</button> '+
+    '<button class="btn" data-dismiss="'+id+'">一覧から外す</button>').join('')+'</section>';
+}
+function hold(store,state,form,command){
+  const order=form.kind==='注文';
+  const id=hash((order?'order':'review')+command.requestId);
+  const pending=state.automation.pending??=[];
+  if(pending.some(row=>row.id===id)||state.transactions.some(t=>t.pendingId===id))return page(state,{},'同じ報告は受付済みです。追加していません。');
+  const fields=['kind','date','product','store','quantity','category','price','fee','condition','separate','cardSet'];
+  pending.push({id,form:Object.fromEntries(fields.map(k=>[k,plainValue(form[k])]))});
+  return page(save(store,state),{},order?'注文だけでは在庫は増えません。受取待ちに保存しました。':'在庫不足または対象が曖昧です。確認待ちに保存しました。');
+}
+
 function page(state,opts={},message=''){
+  const user=PropertiesService.getUserProperties();
+  const status=JSON.parse(user.getProperty('mailStatus')||'{}');
+  const mail=status.error?'確認に失敗しました。再確認してください。':status.at?
+    '最終確認 '+status.at+' · 要確認 '+status.review+'件'+(status.remaining?' · 続きあり':''):'未接続';
+  const enabled=user.getProperty('hourly')==='yes';
+  const badge='<div class="warning" id="mail">LivePocket · '+(enabled?'1時間ごと':'自動確認オフ')+'<br>'+mail+
+    '<br><button id="sync" class="btn">'+(enabled?'今すぐ確認':'自動取込を開始')+'</button></div>';
   const html=renderDashboard(state,state.revision,String(opts.month||''),new Date(),String(opts.type||'all'),'',{
     reporting:true,selectedDate:String(opts.date||'')})
-    .replace('STAGING · ','').replace('Toreca Vault · ステージング','Toreca Vault')
+    .replace('STAGING · ','').replace('<main id="top">','<main id="top">'+(TV_MAIL?badge:'')+pendingPanel(state)).replace('Toreca Vault · ステージング','Toreca Vault')
     .replace(/<div class="warning">.*?<\/div>/,'<div class="warning">本人限定 · この台帳の登録分のみ集計しています。旧版のデータは含みません。</div>');
   return {html,message,view:['inventory','calendar','history'].includes(opts.view)?opts.view:'top',focus:!!opts.date};
 }
@@ -48,7 +76,7 @@ function report(values={},message=''){
     .replace(/<script[^>]*><\/script>/g,'')
     .replace('端末内で読み取り','端末内で確認')
     .replace('写真は送信されません。読み取った文字は送信前に編集できます。','写真は端末内だけで表示します。文字認識非対応の機種では商品・金額を入力してください。');
-  return {html,view:'report'};
+  return {html:values.pendingId?html.replace('<small>内容を確認','<input type="hidden" name="pendingId" value="'+esc(values.pendingId)+'"><small>内容を確認'):html,view:'report'};
 }
 
 export function home(){
@@ -84,12 +112,30 @@ export function request(input){
     const v=parseReport(form.text,today(),form.fromPhoto==='yes');
     return report(v,v.multiple?'商品を1つずつ入力してください。':'入力欄をご確認ください。まだ登録していません。');
   }
+  if(TV_MAIL && action==='sync'){
+    const user=PropertiesService.getUserProperties();
+    const text=sync(user.getProperty('hourly')!=='yes');
+    return page(read(user),{view:'calendar'},text);
+  }
   const lock=LockService.getUserLock();
   lock.waitLock(10000);
   try{
     const store=PropertiesService.getUserProperties();
     const state=read(store);
     if(action==='check')return page(state,{},checkStorage(store));
+    const pending=state.automation.pending||[];
+    const target=pending.find(row=>row.id===(action==='submit'?form.pendingId:options.id));
+    if(action==='resume'||action==='dismiss'||(action==='submit'&&form.pendingId)){
+      if(!target)return page(state,{},'すでに処理された報告です。履歴をご確認ください。');
+      if(action==='dismiss'){
+        state.automation.pending=pending.filter(row=>row.id!==target.id);
+        return page(save(store,state),{},'待ち一覧から外しました。取引履歴と在庫は変更していません。');
+      }
+      const order=target.form.kind==='注文';
+      if(action==='resume')return report({...target.form,pendingId:target.id,...(order?{kind:'受取',date:today()}:{})},
+        order?'実際の受取日、数量、金額を確認してください。':'対象の在庫と数量をご確認ください。');
+      if(form.kind!==(order?'受取':target.form.kind))return page(state,{},'取引の種類をご確認ください。');
+    }
     if(action==='report'){
       if(!options.pickup)return report();
       const wins=state.lotteries.filter(x=>x.id===options.pickup && x.source==='livepocket' && x.status==='当選' && x.receiptStatus==='未受取');
@@ -97,10 +143,15 @@ export function request(input){
       return report({kind:'受取',store:wins[0].store,product:wins[0].title,pickup:wins[0].id},'実際に受け取った日に送信してください。');
     }
     if(action!=='submit')return page(state,options);
-    if(form.kind==='注文')return report(form,'注文だけでは在庫に入りません。届いた時に受取を報告してください。');
+
     if(form.date>today())return report(form,'未来の日付は登録できません。');
     let plan,command;
     try{
+      if(form.kind==='注文'){
+        const checked=reportCommand({...form,kind:'購入'});
+        if(!/^20\d\d-\d\d-\d\d$/.test(form.date)||!Number.isFinite(Date.parse(form.date))||new Date(form.date).toISOString().slice(0,10)!==form.date)throw new TypeError();
+        return hold(store,state,form,checked);
+      }
       command=reportCommand(form);
       const id=command.requestId;
       const digest=hash(JSON.stringify(command));
@@ -108,8 +159,16 @@ export function request(input){
       if(prior)return page(state,{view:'history'},prior.reportDigest===digest?'反映済みです。重複登録していません。':'同じ取引番号で内容が異なるため、追加していません。別取引の場合のみ識別番号を指定してください。');
       plan=applyChatCommand(state,command);
       if(plan.duplicate)return page(state,{view:'history'},'処理済みです。');
-      plan.state.transactions.find(t=>t.requestId===id).reportDigest=digest;
+      const tx=plan.state.transactions.find(t=>t.requestId===id);
+      tx.reportDigest=digest;
+      if(target){
+        tx.pendingId=target.id;
+        plan.state.automation.pending=pending.filter(row=>row.id!==target.id);
+      }
     }catch(e){
+      if(e.message==='capacity')throw e;
+      if(!target && command && ['sale','open-box','open-packs','remove-shrink'].includes(command.type)
+        && /insufficient|not found|ambiguous|absent/i.test(e.message) && !e.reasonCode)return hold(store,state,form,command);
       if(e.reasonCode==='report-match')return report(form,'同じ取引の候補があります。別件に限り識別番号を入力してください。');
       if(e.reasonCode==='pickup-match')return report(form,'商品・店舗・受取日と当選内容をご確認ください。');
       return report(form,e instanceof TypeError?'分類・数量・日付を確認してください。売却には売却先と単価が必要です。':'確認待ちです。在庫数、商品名、店舗、状態をご確認ください。未登録です。');
@@ -119,3 +178,30 @@ export function request(input){
     return page(saved,{view:'history'},'履歴への反映を1件確認しました。');
   }finally{lock.releaseLock()}
 }
+
+import {scan,ensureTrigger} from 'vault-mail';
+function sync(install=false){
+  if(!TV_MAIL)return;
+  const store=PropertiesService.getUserProperties();
+  const lock=LockService.getUserLock();
+  if(!lock.tryLock(8000))return '処理中です。少し待って再確認してください。';
+  try{
+    const initial=read(store);
+    const {state,checked,added,remaining,review}=scan(initial);
+    const result=checked?save(store,state):read(store);
+    if(result.revision!==state.revision||result.transactions.length!==initial.transactions.length||
+      result.inventoryLots.length!==initial.inventoryLots.length)throw Error('verify');
+    if(install){
+      if(ensureTrigger()!==1)throw Error('trigger');
+      store.setProperty('hourly','yes');
+    }
+    const status={at:new Date(Date.now()+32400000).toISOString().slice(0,16).replace('T',' '),checked,added,review,remaining,count:result.lotteries.length};
+    store.setProperty('mailStatus',JSON.stringify(status));
+    return 'メール確認 '+checked+'件・反映 '+added+'件・確認待ち '+review+'件・予定 '+result.lotteries.length+'件';
+  }catch{
+    store.setProperty('mailStatus',JSON.stringify({error:true}));
+    throw Error('LivePocket sync failed');
+  }finally{lock.releaseLock()}
+}
+
+export {sync};
