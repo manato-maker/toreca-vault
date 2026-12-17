@@ -374,3 +374,7 @@ Add source notes, gross margins, partial expense evidence, optional travel alloc
 ### 2026-12-18 — Apply owner blank fee rule and guard BOX prices
 
 Version 15 was deployed to the unchanged owner-only URL after preview. Readback verified variant, annual references, isolated ledger and stock counts. Version 16 candidate treats empty sale fees as zero for reporting only, preserves missing costs and allows subsequent fees. Restrict price list to held goods and reject explicit cartons or fourfold jumps against matching regular quotes. Local multi-mail tests passed including later fee entry and price checks. A first price without a comparator still requires unit review.
+
+### 2026-12-18 — Record owner version 16 deployment verification
+
+Version 16 is live at the unchanged owner-only Apps Script deployment. Version 15 remains available for rollback. Candidate and production readbacks verified the existing revision, holdings, calendar, individual sale sums and annual totals. GitHub checks passed. CSV generation tested locally, browser download completion not observed. A scheduled price refresh and new incoming mail still require fresh live events. No Cloud Run changes or permission expansion.
