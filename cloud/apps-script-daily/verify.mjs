@@ -1,0 +1,35 @@
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {createHash} from 'node:crypto';
+import {gzipSync,gunzipSync} from 'node:zlib';
+import assert from 'node:assert/strict';
+const data={};
+const store={getProperty:k=>data[k]??null,getProperties:()=>({...data}),setProperties:o=>Object.assign(data,o),setProperty:(k,v)=>data[k]=v,deleteProperty:k=>delete data[k]};
+let locked=false;
+const env={Utilities:{computeDigest:(a,t)=>[...createHash('sha256').update(t).digest()],DigestAlgorithm:{SHA_256:1},Charset:{UTF_8:1},getUuid:()=> 'token',
+  gzip:b=>({getBytes:()=>gzipSync(b)}),ungzip:b=>({getDataAsString:()=>gunzipSync(b).toString()}),newBlob:b=>b,base64Encode:b=>b.toString('base64'),base64Decode:s=>Buffer.from(s,'base64')},
+  PropertiesService:{getUserProperties:()=>store},LockService:{getUserLock:()=>({waitLock(){assert.ok(!locked);locked=true},releaseLock(){locked=false}})}};
+runInNewContext(readFileSync(new URL('Code.gs',import.meta.url),'utf8'),env);
+const run=(action,form={},options={})=>env.vaultRequest({action,form,options});
+assert.match(run('check').message,/隔離テスト成功/);
+assert.ok(!data['vault3:head']);
+assert.match(run('report').html,/商品名/);
+const form={kind:'購入',category:'BOX',date:'2025-12-01',product:'商品A',quantity:'3',store:'架空店',price:'1000',condition:'あり'};
+assert.match(run('submit',{...form,kind:'注文'}).html,/注文だけ/);
+assert.match(run('submit',form).message,/1件/);
+assert.match(run('submit',form).message,/反映済み/);
+assert.match(run('submit',{...form,price:'99'}).message,/異なる/);
+assert.match(run('submit',{...form,kind:'開封',quantity:'1'}).message,/1件/);
+const sale={...form,kind:'売却',price:'2300',quantity:'1',fee:'100'};
+assert.match(run('submit',sale).message,/1件/);
+assert.match(run('submit',sale).message,/反映済み/);
+assert.match(run('view').html,/確定利益 [￥¥]1,200/);
+assert.match(run('submit',{...sale,quantity:'2'}).html,/確認待ち/);
+assert.equal(env.Vault_.read(store).inventoryLots[0].quantity,1);
+assert.match(run('submit',{...form,separate:'2'}).message,/1件/);
+const before=data['vault3:head'];
+store.setProperties=()=>{throw Error('interrupted')};
+assert.throws(()=>run('submit',{...form,separate:'3'}));
+assert.equal(data['vault3:head'],before);
+assert.equal(locked,false);
+console.log('PASS daily bundle: isolated storage, order, purchase, duplicate, mismatch, opening, sale, insufficient, separate, interruption');

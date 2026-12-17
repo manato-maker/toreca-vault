@@ -249,3 +249,15 @@ matching purchase still blocks a suspected duplicate. Local tests passed for
 replay, mismatches, late notices and two wins. Extended the Firestore emulator
 scenario to read back the linked purchase and eventual sale. Not deployed.
 Still requires trial and access checks, zero-traffic testing and live readback.
+
+### 2026-12-17 — Owner-only Apps Script daily ledger
+
+A separate synthetic page was deployed for the owner and upgraded from 01
+to 02 at its existing address. This follow-up bundles the existing dashboard,
+mobile parser and command reducers for a user-scoped Apps Script ledger. It
+does not connect Cloud Run or import historical data. Two bounded compressed
+slots are verified before switching the pointer. Tests run in a separate
+namespace. Photo recognition requires browser TextDetector support.
+Run build.mjs with esbuild 0.25.12 on PATH, then verify.mjs. Local mock tests
+passed for purchases, opening, sales, retry and interrupted writes. Daily UI
+deployment, hosted verification and Gmail are outstanding at this commit.
