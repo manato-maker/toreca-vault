@@ -112,7 +112,7 @@ function page(state,opts={},message=''){
     .replace('確定売却益','売却益（原価判明分）').replace('件の原価・費用確認済み売却','件の原価判明 · 費用空欄は0円').replaceAll('確定利益 ','純利益 ')
     .replace('STAGING · ','').replace('<main id="top">','<main id="top">'+(TV_MAIL?badge:'')+pendingPanel(state)).replace('Toreca Vault · ステージング','Toreca Vault')
     .replace(/<div class="warning">.*?<\/div>/,'<div class="warning">本人限定 · この台帳の登録分のみ集計しています。過去の参照分を含む年別収支は履歴から確認できます。</div>');
-  return {html,trend,message,view:['inventory','calendar','history'].includes(opts.view)?opts.view:'top',focus:!!opts.date};
+  return {html,trend:JSON.stringify(trend),message,view:['inventory','calendar','history'].includes(opts.view)?opts.view:'top',focus:!!opts.date};
 }
 
 function report(values={},message=''){

@@ -62,7 +62,7 @@ function show(result){
     const links=document.querySelectorAll('.bottom a');
     links[['top','inventory','calendar','history'].indexOf(result.view)]?.setAttribute('aria-current','page');
     if(result.view==='top'){
-      if(result.trend)plot(result.trend);
+      try{plot(JSON.parse(result.trend))}catch(err){document.getElementById('chart').textContent='グラフを表示できません。再読み込みしてください。 '+err.name}
       const btn=document.createElement('button');
       btn.className='btn';btn.textContent='保存と重複防止をテスト';
       btn.onclick=()=>send('check');$('footer').append(document.createElement('br'),btn);

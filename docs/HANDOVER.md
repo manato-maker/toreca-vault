@@ -394,3 +394,7 @@ Store compressed monthly user-only history outside the two ledger slots. Reserve
 ### 2026-12-18 — Keep previous day posted quotes separate from current assets
 
 Manual snapshot can initialize yesterday from retained eligible dated quotes only, without inventing a past asset amount. Chart cursor selects the most recent recorded product day. Tested repeat initialization, absent prices and expiry in the local bundle. Owner version 17 unchanged pending candidate verification.
+
+### 2026-12-18 — Transport nested chart series as a JSON string
+
+Candidate exposed the selector but failed to draw the empty series in Apps Script. Explicitly encode data, render a failure notice and test the empty chart in a local DOM. Bundle tests passed. Preview must be rechecked before changing deployment 17.

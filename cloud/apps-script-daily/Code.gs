@@ -1,5 +1,5 @@
 var Vault_=(()=>{var he=Object.defineProperty;var xn=Object.getOwnPropertyDescriptor;var Sn=Object.getOwnPropertyNames;var kn=Object.prototype.hasOwnProperty;var Dn=(e,t)=>{for(var r in t)he(e,r,{get:t[r],enumerable:!0})},En=(e,t,r,n)=>{if(t&&typeof t=="object"||typeof t=="function")for(let a of Sn(t))!kn.call(e,a)&&a!==r&&he(e,a,{get:()=>t[a],
-enumerable:!(n=xn(t,a))||n.enumerable});return e};var On=e=>En(he({},"__esModule",{value:!0}),e);var Ni={};Dn(Ni,{home:()=>Oi,read:()=>at,request:()=>qi,save:()=>W,sync:()=>ln});function We(e){let t=0;for(let r of e){let n=r.codePointAt(0);t+=n<=127?1:n<=2047?2:n<=65535?3:4}return t}var M={byteLength:We};var be="owner-chat-researched-single-buyback-v1";function wt(e){if(!/^\d{4}-\d{2}-\d{2}$/.test(e))return NaN;let t=Date.parse(e+"T00:00:00+09:00");return Number.isFinite(t)&&new Date(
+enumerable:!(n=xn(t,a))||n.enumerable});return e};var On=e=>En(he({},"__esModule",{value:!0}),e);var qi={};Dn(qi,{home:()=>Oi,read:()=>at,request:()=>Ni,save:()=>W,sync:()=>ln});function We(e){let t=0;for(let r of e){let n=r.codePointAt(0);t+=n<=127?1:n<=2047?2:n<=65535?3:4}return t}var M={byteLength:We};var be="owner-chat-researched-single-buyback-v1";function wt(e){if(!/^\d{4}-\d{2}-\d{2}$/.test(e))return NaN;let t=Date.parse(e+"T00:00:00+09:00");return Number.isFinite(t)&&new Date(
 t+9*36e5).toISOString().slice(0,10)===e?t:NaN}function xt(e,t,r=new Date){if(t?.category!=="カード"||!Array.isArray(e)||!(r instanceof Date)||Number.isNaN(r.getTime()))return[];
 let n=e.filter(a=>{if(a.quoteBasis!==be||a.status!=="review"||a.evidenceVerified!==!1||a.postUrl!==""||a.lotId!==t.id||a.category!=="カード"||String(a.condition||"")!==String(t.
 condition||"")||String(a.productKey||"")!==String(t.productKey||t.product||"")||!Number.isSafeInteger(a.price)||a.price<=0)return!1;let o=wt(String(a.reportedDate||""));return Number.
@@ -14,14 +14,14 @@ n?{...r,...n,note:[r.note,n.note].filter(Boolean).join(" / ")}:r}).sort((r,n)=>n
 a=St(e),o=0;for(let i of t.trim().split(/\r?\n/)){let s=i.split("|").map(ct),[u,l,p,f,d,g,m,h,b,v,w]=s;if(s.length!==10&&s.length!==11||w&&w.length>160||!/^(old|review)-[a-zA-Z0-9_-]{1,64}$/.
 test(u)||!Number.isFinite(wt(l))||l>r||!ve.includes(p)||!f||!d||!Y(m)||g&&!Y(g)||v&&!/^-?\d{1,10}$/.test(v))throw Error("row");let x={key:u,date:l,category:p,product:f,store:d,quantity:Y(
 g),gross:Y(m),cost:Y(h),fee:Y(b),old:v?Number(v):null,source:u.startsWith("review-")?"受付・照合待ち":u.startsWith("old-intake")?"受付表":"旧台帳",...w?{note:w}:{}},D=n.
-find(q=>q.key===u);if(!(D&&JSON.stringify(D)===JSON.stringify(x))){if(D||a.some(q=>q.date===l&&q.gross===x.gross&&q.product===f&&q.store===d))throw Error("duplicate");n.push(x),a.push(
+find(N=>N.key===u);if(!(D&&JSON.stringify(D)===JSON.stringify(x))){if(D||a.some(N=>N.date===l&&N.gross===x.gross&&N.product===f&&N.store===d))throw Error("duplicate");n.push(x),a.push(
 x),o++}}return o}function tr(e,t){var i,s;let r=St(e).find(u=>u.key===t.key);if(!r||r.source==="受付・照合待ち")throw Error("source");if(t.extra!=null){let u=Y(ct(t.extra)),
 l=ct(t.note);if(!l||l.length>160||u===null)throw Error("travel");if(r.extra===u)return 0;if(String(r.extra??"")!==t.previous)throw Error("stale");return((i=e.automation).travel??(i.
 travel={}))[r.key]={value:u,note:l},1}let n=Y(ct(t.cost))??r.cost,a=Y(ct(t.fee))??r.fee,o=ct(t.note);if(!o||o.length>160||n==null&&a==null||tt(r.cost)&&r.cost!==n||tt(r.fee)&&r.fee!==
 a)throw Error("conflict");if(r.cost===n&&r.fee===a)return 0;let c=e.automation.expenses?.[r.key]?.note;return((s=e.automation).expenses??(s.expenses={}))[r.key]={cost:n,fee:a,note:[
-c,o].filter(Boolean).join(" / ")},1}var qn=e=>{let t=String(e??"");return'"'+(typeof e=="string"&&/^\s*[=+@\-]/.test(t)?"'":"")+t.replaceAll('"','""')+'"'};function Nn(e){return[["\
+c,o].filter(Boolean).join(" / ")},1}var Nn=e=>{let t=String(e??"");return'"'+(typeof e=="string"&&/^\s*[=+@\-]/.test(t)?"'":"")+t.replaceAll('"','""')+'"'};function qn(e){return[["\
 照合ID","出典","日付","区分","商品","店舗","数量","売上","売却分原価","基本費用","追加交通費等","純利益（基本費用空欄は0円）","旧表示利益",
-"根拠"],...e.map(t=>[t.key,t.source,t.date,Ze(t.category),t.product,t.store,t.quantity,t.gross,t.cost,t.fee,t.extra,At(t),t.old,t.note])].map(t=>t.map(qn).join(",")).join(`\r
+"根拠"],...e.map(t=>[t.key,t.source,t.date,Ze(t.category),t.product,t.store,t.quantity,t.gross,t.cost,t.fee,t.extra,At(t),t.old,t.note])].map(t=>t.map(Nn).join(",")).join(`\r
 `)}function lt(e,t){let r=t.filter(i=>At(i)!==null),n=(i,s)=>s.reduce((u,l)=>u+i(l),0),a=t.filter(i=>tt(i.gross)&&tt(i.cost)),o=t.length-r.length,c=t.filter(i=>i.old!=null);return"\
 <article><b>"+e+" · "+t.length+"件</b><p>売上 "+H(t.every(i=>tt(i.gross))?n(i=>i.gross,t):null)+"<br>純利益 "+(o?"未確定":"")+(r.length?o?"（原価判明分 "+H(n(At,r))+
 "）":H(n(At,r)):o?"":"取引なし")+(a.length?"<br>費用控除前の粗利益 "+H(n(i=>i.gross-i.cost,a))+"（原価判明 "+a.length+"件）":"")+"</p><small>原価判明分の原価 "+
@@ -36,7 +36,7 @@ f,d])=>"<label>"+f+'（円）<input name="'+p+'" type="number" min="0" '+(tt(d)?
 h="160"></label><button class="btn">補足を保存</button></form></details>':"")+(l.source==="受付・照合待ち"?"":'<details><summary>追加の交通費などを設定</summary><form data-action=\
 "supplement"><input type="hidden" name="key" value="'+t(l.key)+'"><input type="hidden" name="previous" value="'+(l.extra??"")+'"><label>この明細に配分する合計額（円）<input type="number" name="ex\
 tra" min="0" required value="'+(l.extra??"")+'"></label><p>同じ交通費は一度だけ計上してください。入力済みの追加額は置き換わります。</p><label>根拠・内訳<input required name="note" maxlength="160"></label><button class="bt\
-n">追加費用を保存</button></form></details>')+"</article>",u=(l,p)=>'<button class="btn" data-csv="'+p+'">明細CSVを保存</button><textarea hidden>'+In(Nn(l))+"</textarea\
+n">追加費用を保存</button></form></details>')+"</article>",u=(l,p)=>'<button class="btn" data-csv="'+p+'">明細CSVを保存</button><textarea hidden>'+In(qn(l))+"</textarea\
 >";return'<section class="panel finance" id="annual"><h2>売却収支</h2><p>1月〜12月 · 売上から売却分の原価と費用を引いて集計。送料・手数料の空欄は0円で計算し、原価不明分は利益に含めません。旧表示利益は参考値です。照合待ちは集計外です。</p>'+
 Tn(e,t,o)+"<details><summary>累計 · "+o.length+"件</summary>"+i(o)+"</details>"+c.map(l=>{let p=o.filter(f=>f.date.startsWith(l+"-"));return"<details><summary>"+t(l)+"年 · "+
 p.length+"件</summary>"+i(p)+(p.length?u(p,l)+"<details><summary>売却明細と未確定の内訳</summary>"+p.map(s).join("")+"</details>":"")+"</details>"}).join("")+(a.length?
@@ -176,33 +176,33 @@ mber" min="0" step="1" data-sum="'+g+'" placeholder="0"></label><output></output
 Object.keys(n).length+"日分の記録（価格のみの日を含む） · 売り時の目安 "+i.length+"件</p>"+(e.paused?"<p>容量のため推移の保存を一時停止中。取引を優先しています。</p>":
 "")+(e.error?"<p>一部の履歴を読み込めませんでした。</p>":"")+'<details><summary>推移グラフを見る</summary><label>表示する商品<select id="trend-item"><option value="-1">総資産 · BOX\
 とシングル</option>'+u+'</select></label><label>期間<select id="trend-range">'+[7,30,90,180,365].map((p,f)=>'<option value="'+p+'" '+(f===1?"selected":"")+">"+["7日","30日",
-"90日","半年","1年"][f]+"</option>").join("")+'</select></label><div id="chart"></div><form data-action="target" id="target" hidden><input type="hidden" name="key"><label>目標売却単\
-価（空欄で解除）<input type="number" min="1" max="9999999" name="value"></label><button class="btn">目標を保存</button></form><p>日本時間の同日分は更新。BOXは当日投稿の有効な通常価格のみ。欠測日は線をつなぎません。資産は最終記録時の参考額で未取得分を除き\
-ます。</p><small>履歴 '+e.bytes.toLocaleString("ja-JP")+' B · 最大90,000 B・1年表示。容量が少ない時は古い月から整理します。</small><form data-action="snapshot"><button class="btn">今日の記録を更新</button></fo\
-rm></details><details><summary>売り時の目安 · '+i.length+"件</summary>"+(i.join("")||"該当なし")+"</details><details><summary>BOXの売却先を比較</summary><p>価格取得済みの点数が異なる場合は同じ条\
-件で比較できません。交通費は試算のみ。</p>"+l("分割売却",-1)+Ht.map(l).join("")+"</details></section>"}function Or(e,t){let r=e.inventoryLots.find(a=>a.category===
-"カード"&&a.quantity>0&&a.id===t.lot),n=e.transactions.find(a=>a.type==="opening"&&a.id===t.opening);return!r||!n||r.acquiredAt&&n.date>r.acquiredAt||r.openedFrom&&r.openedFrom!==
-n.id?!1:(r.openedFrom=n.id,!0)}function Cr(e,t,r){let n=e.inventoryLots.map(a=>[a,a.quantity-(t.inventoryLots.find(o=>o.id===a.id)?.quantity||0)]).filter(([,a])=>a>0);if(r.type==="\
-opening"){let a=n.map(([o,c])=>{let i=Yt(e.marketQuotes,o);return i.status==="current"&&i.quote?.postedAt?.slice(0,10)===r.date?i.price*c:null});a.length&&a.every(Number.isFinite)&&
-(r.unopenedValue=a.reduce((o,c)=>o+c,0))}if(r.type==="sale"&&r.category==="カード"){let a=n.filter(([o])=>o.openedFrom).map(([o,c])=>({id:o.openedFrom,quantity:c}));a.length&&(r.
-pulls=a)}}function qr(e,t,r){let n=e.transactions.filter(c=>c.type==="opening"),a=e.inventoryLots.filter(c=>c.category==="カード"&&c.quantity>0),o=a.filter(c=>!c.openedFrom);return"\
-<details><summary>開封収支 · "+n.length+"件</summary><p>紐づけたカードの参考額と売却額を合算。未登録分と売却費用は含みません。未開封比較は開封日の記録がある場合のみです。</p>"+
-n.map(c=>{let i=0,s=0,u=0,l=0,p=[];for(let d of a.filter(g=>g.openedFrom===c.id)){let g=Math.max(0,...xt(e.marketQuotes,d,r).map(m=>m.price));u+=d.quantity,g||(l+=d.quantity),i+=d.
-quantity*g,p.push(t(d.product)+" ×"+d.quantity)}for(let d of e.transactions)for(let g of d.pulls||[])g.id===c.id&&(s+=g.quantity*d.price,u+=g.quantity,p.push(t(d.product)+" 売却済 ×"+
-g.quantity));let f=u&&!l&&c.acquisitionCost!=null;return"<article>"+t(c.date)+" "+t(c.product)+" ×"+c.quantity+"<br>開封原価 "+xe(c.acquisitionCost)+" · "+p.join("、")+"<br>\
-売却 "+it(s)+" · 残存評価 "+(l?"一部未取得":it(i))+"<br>登録分の差額 "+xe(f?i+s-c.acquisitionCost:null)+" · 還元率 "+(f&&c.acquisitionCost?((i+s)*100/c.acquisitionCost).
-toFixed(1)+"%":"—")+"<br>未開封との差 "+xe(u&&!l&&c.unopenedValue!=null?i+s-c.unopenedValue:null)+"</article>"}).join("")+(n.length&&o.length?'<form data-action="linkPull">\
-<label>開封した商品<select name="opening" required><option value="">選択</option>'+n.map((c,i)=>'<option value="'+t(c.id)+'">'+t(c.date+" "+c.product)+" #"+(i+1)+"</option>").
-join("")+'</select></label><label>出たカード（同一在庫の全枚数）<select name="lot" required><option value="">選択</option>'+o.map((c,i)=>'<option value="'+t(c.id)+
-'">'+t(c.product+" "+(c.set||"")+" "+(c.variant||""))+" ×"+c.quantity+" #"+(i+1)+"</option>").join("")+'</select></label><button class="btn">開封元を記録</button></form>':"")+
-"</details>"}var xe=e=>e==null?"未算定":it(e);var Mn=new Set(["BOX","パック","カード"]),zn=new Set(["あり","なし","テープ付き","テープなし","シュリンクなし","対象外","未開封",""]);var Kn=e=>Number(e?.quantity)||0;function qe(){return{schemaVersion:2,revision:0,lastMutationId:"",transactions:[],inventoryLots:[],lotteries:[],marketQuotes:[],auditLog:[],automation:{health:{}}}}function Ct(e){if(!e||e.schemaVersion!==2)throw new Error("schemaVersion=2 が必要です");(!e.automation||typeof e.automation!="object")&&(e.automation={health:{}});for(let n of[
+"90日","半年","1年"][f]+"</option>").join("")+'</select></label><div id="chart">グラフを準備中…</div><form data-action="target" id="target" hidden><input type="hidden" name="key"><lab\
+el>目標売却単価（空欄で解除）<input type="number" min="1" max="9999999" name="value"></label><button class="btn">目標を保存</button></form><p>日本時間の同日分は更新。BOXは当日投稿の有効な通常価格のみ。欠測日は線をつなぎません。資産は最終記録時の参考額\
+で未取得分を除きます。</p><small>履歴 '+e.bytes.toLocaleString("ja-JP")+' B · 最大90,000 B・1年表示。容量が少ない時は古い月から整理します。</small><form data-action="snapshot"><button class="bt\
+n">今日の記録を更新</button></form></details><details><summary>売り時の目安 · '+i.length+"件</summary>"+(i.join("")||"該当なし")+"</details><details><summary>BO\
+Xの売却先を比較</summary><p>価格取得済みの点数が異なる場合は同じ条件で比較できません。交通費は試算のみ。</p>"+l("分割売却",-1)+Ht.map(
+l).join("")+"</details></section>"}function Or(e,t){let r=e.inventoryLots.find(a=>a.category==="カード"&&a.quantity>0&&a.id===t.lot),n=e.transactions.find(a=>a.type==="opening"&&
+a.id===t.opening);return!r||!n||r.acquiredAt&&n.date>r.acquiredAt||r.openedFrom&&r.openedFrom!==n.id?!1:(r.openedFrom=n.id,!0)}function Cr(e,t,r){let n=e.inventoryLots.map(a=>[a,a.
+quantity-(t.inventoryLots.find(o=>o.id===a.id)?.quantity||0)]).filter(([,a])=>a>0);if(r.type==="opening"){let a=n.map(([o,c])=>{let i=Yt(e.marketQuotes,o);return i.status==="curren\
+t"&&i.quote?.postedAt?.slice(0,10)===r.date?i.price*c:null});a.length&&a.every(Number.isFinite)&&(r.unopenedValue=a.reduce((o,c)=>o+c,0))}if(r.type==="sale"&&r.category==="カード"){
+let a=n.filter(([o])=>o.openedFrom).map(([o,c])=>({id:o.openedFrom,quantity:c}));a.length&&(r.pulls=a)}}function Nr(e,t,r){let n=e.transactions.filter(c=>c.type==="opening"),a=e.inventoryLots.
+filter(c=>c.category==="カード"&&c.quantity>0),o=a.filter(c=>!c.openedFrom);return"<details><summary>開封収支 · "+n.length+"件</summary><p>紐づけたカードの参考額と売却額を合算。未登録分と売却費用は含みません\
+。未開封比較は開封日の記録がある場合のみです。</p>"+n.map(c=>{let i=0,s=0,u=0,l=0,p=[];for(let d of a.filter(g=>g.openedFrom===c.id)){let g=Math.max(0,...xt(
+e.marketQuotes,d,r).map(m=>m.price));u+=d.quantity,g||(l+=d.quantity),i+=d.quantity*g,p.push(t(d.product)+" ×"+d.quantity)}for(let d of e.transactions)for(let g of d.pulls||[])g.id===
+c.id&&(s+=g.quantity*d.price,u+=g.quantity,p.push(t(d.product)+" 売却済 ×"+g.quantity));let f=u&&!l&&c.acquisitionCost!=null;return"<article>"+t(c.date)+" "+t(c.product)+" ×"+
+c.quantity+"<br>開封原価 "+xe(c.acquisitionCost)+" · "+p.join("、")+"<br>売却 "+it(s)+" · 残存評価 "+(l?"一部未取得":it(i))+"<br>登録分の差額 "+xe(f?i+s-c.acquisitionCost:
+null)+" · 還元率 "+(f&&c.acquisitionCost?((i+s)*100/c.acquisitionCost).toFixed(1)+"%":"—")+"<br>未開封との差 "+xe(u&&!l&&c.unopenedValue!=null?i+s-c.unopenedValue:null)+
+"</article>"}).join("")+(n.length&&o.length?'<form data-action="linkPull"><label>開封した商品<select name="opening" required><option value="">選択</option>'+n.map((c,i)=>'<\
+option value="'+t(c.id)+'">'+t(c.date+" "+c.product)+" #"+(i+1)+"</option>").join("")+'</select></label><label>出たカード（同一在庫の全枚数）<select name="lot" required><option value="">選択</optio\
+n>'+o.map((c,i)=>'<option value="'+t(c.id)+'">'+t(c.product+" "+(c.set||"")+" "+(c.variant||""))+" ×"+c.quantity+" #"+(i+1)+"</option>").join("")+'</select></label><button class="\
+btn">開封元を記録</button></form>':"")+"</details>"}var xe=e=>e==null?"未算定":it(e);var Mn=new Set(["BOX","パック","カード"]),zn=new Set(["あり","なし","テープ付き","テープなし","シュリンクなし","対象外","未開封",""]);var Kn=e=>Number(e?.quantity)||0;function Ne(){return{schemaVersion:2,revision:0,lastMutationId:"",transactions:[],inventoryLots:[],lotteries:[],marketQuotes:[],auditLog:[],automation:{health:{}}}}function Ct(e){if(!e||e.schemaVersion!==2)throw new Error("schemaVersion=2 が必要です");(!e.automation||typeof e.automation!="object")&&(e.automation={health:{}});for(let n of[
 "transactions","inventoryLots","lotteries","marketQuotes","auditLog"])if(!Array.isArray(e[n]))throw new Error(n+" が配列ではありません");let t=new Set,r=new Set;for(let n of e.
 transactions){if(!n.id||t.has(n.id))throw new Error("transactionId が重複または未設定です");t.add(n.id)}for(let n of e.inventoryLots){if(!n.id||r.has(n.id))throw new Error(
 "inventory lot id が重複または未設定です");if(r.add(n.id),Kn(n)<=0)throw new Error("在庫数量は正数のみです");if(!Mn.has(n.category))throw new Error("在庫カテゴリが不正\
-です");if(n.category==="BOX"&&!zn.has(String(n.condition||"")))throw new Error("BOX condition が不正です")}return!0}var Nr=typeof Intl=="object"?new Intl.NumberFormat("ja-JP",{style:"currency",currency:"JPY",maximumFractionDigits:0}):null;function S(e){return String(e??"").replace(/[&<>"']/g,t=>({
+です");if(n.category==="BOX"&&!zn.has(String(n.condition||"")))throw new Error("BOX condition が不正です")}return!0}var qr=typeof Intl=="object"?new Intl.NumberFormat("ja-JP",{style:"currency",currency:"JPY",maximumFractionDigits:0}):null;function S(e){return String(e??"").replace(/[&<>"']/g,t=>({
 "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[t])}function R(e){let t=Number(e);return Number.isFinite(t)?t:0}function et(e){return e!==""&&e!==null&&e!==void 0&&Number.
-isFinite(Number(e))}function Q(e){if(Nr)return Nr.format(R(e));let t=R(e);return(t<0?"-":"")+"￥"+String(Math.round(Math.abs(t))).replace(/\B(?=(\d{3})+(?!\d))/g,",")}function Ir(e){
-let t=String(e||"").slice(0,10);return/^\d{4}-\d{2}-\d{2}$/.test(t)?t:""}function Ne(e){return["BOX","パック","カード"].includes(e.category)?e.category:"その他"}var Wt="結果\
+isFinite(Number(e))}function Q(e){if(qr)return qr.format(R(e));let t=R(e);return(t<0?"-":"")+"￥"+String(Math.round(Math.abs(t))).replace(/\B(?=(\d{3})+(?!\d))/g,",")}function Ir(e){
+let t=String(e||"").slice(0,10);return/^\d{4}-\d{2}-\d{2}$/.test(t)?t:""}function qe(e){return["BOX","パック","カード"].includes(e.category)?e.category:"その他"}var Wt="結果\
 発表",Un=/^20\d{2}-(0[1-9]|1[0-2])$/,se=new Set(["当選","落選","購入済"]);function rt(e){let t=String(e||"");if(!/^20\d{2}-\d{2}-\d{2}$/.test(t))return"";let r=new Date(t+
 "T00:00:00Z");return Number.isFinite(+r)&&r.toISOString().slice(0,10)===t?t:""}function Fn(e){let t=[];for(let r of e){if(!r||typeof r!="object")continue;let n=String(r.title||r.product||
 "品名未登録"),a=String(r.store||"").trim(),o=String(r.status||"").trim(),c=rt(r.resultDate),i=Array.isArray(r.resultDates)?r.resultDates.map(g=>rt(typeof g=="string"?g:g?.date)):
@@ -215,27 +215,27 @@ store:a,status:o})}return t.sort((r,n)=>r.date.localeCompare(n.date)||r.kind.loc
 function Xn(e){return typeof e=="string"&&_n.test(e)}function Zt(e,t,r="",n="calendar"){return e+"?view=calendar&amp;month="+S(t)+(r?"&amp;date="+S(r):"")+"#"+n}function Jn(e,t,r,n,a,o){
 let i=/^(\d{4})-(0[1-9]|1[0-2])$/.exec(e)?e:r.slice(0,7),[s,u]=i.split("-").map(Number),p=new Date(Date.UTC(s,u-1,1)).getUTCDay(),f=new Date(Date.UTC(s,u,0)).getUTCDate(),d=new Map;
 for(let b of t)d.set(b.date,(d.get(b.date)||0)+1);let g=[];for(let b=0;b<Math.ceil((p+f)/7)*7;b++){let v=b-p+1;if(v<1||v>f){g.push('<span class="day muted"></span>');continue}let w=i+
-"-"+String(v).padStart(2,"0"),x=d.get(w)||0,D=t.filter(N=>N.date===w&&N.kind===Wt),q=["当選","落選"].map(N=>{let T=D.filter(E=>E.status===N).length;return T?'<b class="day-resu\
-lt" data-result="'+N+'">'+(x===1?N:N[0]+T)+"</b>":""}).join(""),C=w.replace(/-/g,"/")+(x?" 予定"+x+"件":" 予定なし");g.push('<a class="day'+(r===w?" is-today":"")+(n===w?" i\
+"-"+String(v).padStart(2,"0"),x=d.get(w)||0,D=t.filter(q=>q.date===w&&q.kind===Wt),N=["当選","落選"].map(q=>{let T=D.filter(E=>E.status===q).length;return T?'<b class="day-resu\
+lt" data-result="'+q+'">'+(x===1?q:q[0]+T)+"</b>":""}).join(""),C=w.replace(/-/g,"/")+(x?" 予定"+x+"件":" 予定なし");g.push('<a class="day'+(r===w?" is-today":"")+(n===w?" i\
 s-selected":"")+'" href="'+Zt(a,i,w,"event-list")+'"'+o+' aria-label="'+S(C)+'"'+(n===w?' aria-current="date"':"")+"><span>"+v+"</span>"+(x?"<small>"+(x>9?"9+":x)+"件</small>":"")+
-q+"</a>")}let m=new Date(Date.UTC(s,u-2,1)).toISOString().slice(0,7),h=new Date(Date.UTC(s,u,1)).toISOString().slice(0,7);return'<div class="calendar-head"><a aria-label="前月" href=\
+N+"</a>")}let m=new Date(Date.UTC(s,u-2,1)).toISOString().slice(0,7),h=new Date(Date.UTC(s,u,1)).toISOString().slice(0,7);return'<div class="calendar-head"><a aria-label="前月" href=\
 "'+Zt(a,m)+'"'+o+">‹</a><strong>"+S(s)+"年"+S(u)+'月</strong><a aria-label="翌月" href="'+Zt(a,h)+'"'+o+'>›</a></div><div class="calendar-grid">'+["日","月","火","水","\
-木","金","土"].map((b,v)=>'<span class="weekday w'+v+'">'+b+"</span>").join("")+g.join("")+"</div>"}function Yn(e,t,r=[],n=[]){let a=R(e.quantity),o=Ne(e),c=String(e.product||e.
+木","金","土"].map((b,v)=>'<span class="weekday w'+v+'">'+b+"</span>").join("")+g.join("")+"</div>"}function Yn(e,t,r=[],n=[]){let a=R(e.quantity),o=qe(e),c=String(e.product||e.
 productKey||"商品名未設定"),i=/スタートデッキ100/.test(c)&&!/白箱|詰め合わせ|カートン/i.test(c)?c+"（単品パッケージ）":c,s=t.status==="current",l=n.
 reduce((w,x)=>!w||x.price>w.price?x:w,null)?.price??null,p=s?Q(t.price)+"（出典確認済み）":l!==null?Q(l)+"（参考価格）":"買取相場未取得",f=s&&t.quote?String(t.
 quote.sourceStore||t.quote.source||""):"",d=s?yr(t.quote):"",g=s?oe(t.quote):"",m=s?"出典確認済みの買取価格":l!==null?"参考価格・出典未確認（買取保証なし）":
 "買取相場確認待ち",h=f?" · "+S(f)+(d?" ("+S(d)+")":""):"",b=g?' <a class="quote-link" href="'+S(g)+'" target="_blank" rel="noopener noreferrer">元投稿</a>':"",v=r.length?
-'<div class="shop-offers" aria-label="店舗別の有効な参考買取価格">'+r.slice(0,4).map(w=>{let x=oe(w),D=S(w.sourceStore||w.source||"店舗"),q=S(Q(w.buybackYen??w.price)),
-C=x?' <a href="'+S(x)+'" target="_blank" rel="noopener noreferrer">出典</a>':"";return'<span class="shop-offer">'+D+" "+q+C+"</span>"}).join("")+"</div>":"";return'<div class="st\
+'<div class="shop-offers" aria-label="店舗別の有効な参考買取価格">'+r.slice(0,4).map(w=>{let x=oe(w),D=S(w.sourceStore||w.source||"店舗"),N=S(Q(w.buybackYen??w.price)),
+C=x?' <a href="'+S(x)+'" target="_blank" rel="noopener noreferrer">出典</a>':"";return'<span class="shop-offer">'+D+" "+N+C+"</span>"}).join("")+"</div>":"";return'<div class="st\
 ock-row"><div class="stock-main"><div class="stock-name">'+S(i)+'</div><div class="stock-meta"><span class="pill">'+S(o)+"</span>"+(e.condition?"<span>"+S(e.condition)+"</span>":"")+
 (e.set?"<span>"+S(e.set)+"</span>":"")+(e.acquiredAt?"<span>"+S(Ir(e.acquiredAt))+"</span>":"")+"</div>"+v+'</div><div class="stock-money"><b>'+S(a)+"点</b><span>"+S(p)+" / 点</spa\
 n><small>"+m+h+b+(et(e.unitCost)?" · 原価 "+S(Q(e.unitCost)):" · 原価未設定")+"</small></div></div>"}function Tr(e,t,r="",n=new Date,a="all",o="",{reporting:c=!1,calendarOnly:i=!1,
 selectedDate:s="",webAppUrl:u=""}={}){if(u&&!Xn(u))throw new Error("invalid scratch web app URL");let l=u?S(u):"/app",p=u?' target="_top"':"",f=u?"非公開試作 · 模擬データのみ":
 "Toreca Vault staging";if(!e||Number(e.schemaVersion)!==2)throw new Error("invalid snapshot");let d=Array.isArray(e.inventoryLots)?e.inventoryLots.filter(y=>R(y?.quantity)>0):[],g=Array.
-isArray(e.transactions)?e.transactions:[],m=Array.isArray(e.lotteries)?e.lotteries:[],h=Array.isArray(e.marketQuotes)?e.marketQuotes:[],b=0,v=0,w=0,x=0,D=0,q=0,C=0,N=0,T=0,E=0,A=0,
-I=0,j=new Map,$={BOX:0,パック:0,カード:0},Z=new Map,yt=new Map;for(let y of d){let O=R(y.quantity),P=Ne(y);$[P]=($[P]||0)+O,et(y.unitCost)?b+=R(y.unitCost)*O:T+=O;let U=Yt(h,
+isArray(e.transactions)?e.transactions:[],m=Array.isArray(e.lotteries)?e.lotteries:[],h=Array.isArray(e.marketQuotes)?e.marketQuotes:[],b=0,v=0,w=0,x=0,D=0,N=0,C=0,q=0,T=0,E=0,A=0,
+I=0,j=new Map,$={BOX:0,パック:0,カード:0},Z=new Map,yt=new Map;for(let y of d){let O=R(y.quantity),P=qe(y);$[P]=($[P]||0)+O,et(y.unitCost)?b+=R(y.unitCost)*O:T+=O;let U=Yt(h,
 y,n);Z.set(y,U),yt.set(y,jt(h,y,n));let J=xt(h,y,n);j.set(y,J);let V=J.length?Math.max(...J.map(Ft=>Ft.price)):null;V!==null&&(A+=V*O,I+=O);let G=null;U.status==="current"?(G=U.price,
-v+=U.price*O,w+=U.price*O,x+=O):V!==null?(G=V,v+=G*O):N+=O,G!==null&&(C+=O,et(y.unitCost)&&(D+=G*O,q+=R(y.unitCost)*O,E+=O))}let mt=g.filter(y=>y.type==="sale"),X=y=>et(y.acquisitionCost)&&
+v+=U.price*O,w+=U.price*O,x+=O):V!==null?(G=V,v+=G*O):q+=O,G!==null&&(C+=O,et(y.unitCost)&&(D+=G*O,N+=R(y.unitCost)*O,E+=O))}let mt=g.filter(y=>y.type==="sale"),X=y=>et(y.acquisitionCost)&&
 et(y.fee)&&et(y.price),ue=mt.filter(X),un=mt.reduce((y,O)=>y+(et(O.total)?R(O.total):R(O.price)*R(O.quantity)),0),pn=ue.reduce((y,O)=>y+R(O.price)*R(O.quantity)-R(O.fee)-R(O.acquisitionCost),
 0),Ut=d.reduce((y,O)=>y+R(O.quantity),0),dn=C<Ut,It=new Date(n.getTime()+9*36e5).toISOString().slice(0,10),pe=rt(s),ht=Un.test(r)?r:pe.slice(0,7)||It.slice(0,7),bt=pe.startsWith(ht+
 "-")?pe:"",de=Fn(m).filter(y=>y.date.startsWith(ht+"-")),Be=bt?de.filter(y=>y.date===bt):de,Re=["all","purchase","sale","opening","inventory-count"],Tt=Re.includes(a)?a:"all",Me=[...g].
@@ -244,7 +244,7 @@ fromEntries(Re.map(y=>[y,y==="all"?g.length:g.filter(O=>O.type===y).length])),fn
 chase","購入"],["sale","売却"],["opening","開封"],["inventory-count","棚卸"]].map(([y,O])=>'<a class="history-filter'+(Tt===y?" selected":"")+'" href="'+l+"?month="+ht+(u?"\
 &amp;type=":"&type=")+y+'#history"'+p+(Tt===y?' aria-current="page"':"")+">"+O+" "+ge[y]+"</a>").join("")+"</nav>",gn=Tt==="all"?ge.all+"件中 直近"+fe.length+"件":ge[Tt]+"件すべて",
 vt=(y,O,P)=>'<div class="metric"><div>'+S(y)+"</div><strong>"+S(O)+"</strong><small>"+S(P)+"</small></div>",ze=[...d].sort((y,O)=>String(O.acquiredAt||"").localeCompare(String(y.acquiredAt||
-""))),Ke=[["BOX","BOX"],["パック","パック"],["カード","カード"]].map(([y,O])=>{let P=ze.filter(J=>Ne(J)===y),U=P.reduce((J,V)=>J+R(V.quantity),0);return{key:y,label:O,items:P,
+""))),Ke=[["BOX","BOX"],["パック","パック"],["カード","カード"]].map(([y,O])=>{let P=ze.filter(J=>qe(J)===y),U=P.reduce((J,V)=>J+R(V.quantity),0);return{key:y,label:O,items:P,
 amount:U}}),yn='<nav class="stock-filters" aria-label="在庫カテゴリー">'+Ke.map(y=>'<a href="#stock-'+(y.key==="BOX"?"box":y.key==="パック"?"pack":"card")+'" class="stock\
 -filter">'+S(y.label)+" "+S(y.amount)+"点</a>").join("")+"</nav>",mn=y=>{let O=new Map;for(let P of y){let U=String(P.product||P.productKey||"商品名未設定"),J=String(P.condition||
 "").replace(/^シュリンク/,""),V=JSON.stringify([U.normalize("NFKC").toLowerCase().replace(/\s+/g,""),J,P.set||""]),G=O.get(V)||{product:U,condition:J,set:P.set,quantity:0};G.quantity+=
@@ -350,11 +350,11 @@ line);border-radius:15px 15px 0 0}.day{min-height:80px}}
 <div class="metrics">
 ${vt("在庫の参考評価額",C?Q(v):"未算定",C+"/"+Ut+"点の参考価格を合算（未確認の参考価格を含む）"+(dn?"・一部未取得":""))}
 ${vt("在庫原価",Ut&&T===Ut?"未確認":Q(b),T?"原価不明 "+T+"点":"既知の取得原価合計")}
-${vt("参考評価差額",E?Q(D-q):"未算定","在庫の参考価格と原価を比較（原価不明・相場未取得分は除外）")}
+${vt("参考評価差額",E?Q(D-N):"未算定","在庫の参考価格と原価を比較（原価不明・相場未取得分は除外）")}
 ${vt("確定売却益",mt.length&&!ue.length?"未確定":Q(pn),ue.length+"/"+mt.length+"件の原価・費用確認済み売却")}
 ${vt("売上合計",Q(un),"費用控除前 · "+mt.length+"件")}
 ${vt("保有点数",Ut+"点","BOX "+$.BOX+" / パック "+$.パック+" / カード "+$.カード)}
-${vt("相場未取得",N+"点","古い買取提示額も未取得に含む")}
+${vt("相場未取得",q+"点","古い買取提示額も未取得に含む")}
 </div>
 <div class="warning">${u?"この試作には模擬データだけを表示しています。":"この画面は新アプリのステージング環境です。本番V2とは独立しており、表示値はステージングの保存データに基づきます。在庫の参考評価には、出典確認済み価格と未確認の参考価格が\
 含まれます。いずれも売却保証額ではありません。定価・購入原価は買取価格に代用していません。価格のない商品がある場合は総資産額ではありません。"}\
@@ -374,7 +374,7 @@ y></html>`}var Vn=/^[A-Za-z0-9._:-]{1,120}$/;function Ar(e){let t=e?.sourcePurch
 n).size!==n.length)throw new TypeError("pack opening source IDs are duplicated");if(n.includes(e.requestId))throw new TypeError("pack opening cannot reference itself");return n}var ae=new Set(["BOX","パック","カード"]),Hn=new Set(["応募前","応募済","当選","落選","購入済"]),B=e=>typeof structuredClone=="function"?structuredClone(e):JSON.
 parse(JSON.stringify(e)),F=e=>Number(e?.quantity)||0,k=e=>String(e||"").normalize("NFKC").toLocaleLowerCase("ja").replace(/[\s\u3000]/g,""),dt=e=>{let t=String(e||"");if(!/^\d{4}-\d{2}-\d{2}$/.
 test(t))return!1;let r=new Date(`${t}T00:00:00.000Z`);return!Number.isNaN(r.valueOf())&&r.toISOString().slice(0,10)===t};function Qn(e){let t=String(e?.requestId||"").trim();if(!/^[A-Za-z0-9._:-]{1,120}$/.
-test(t))throw new TypeError("requestId is missing or invalid");let r=String(e?.type||""),n=`chat:${r}:${t}`;return{requestId:t,type:r,mutationId:n}}function qt(e,t){return e.transactions.
+test(t))throw new TypeError("requestId is missing or invalid");let r=String(e?.type||""),n=`chat:${r}:${t}`;return{requestId:t,type:r,mutationId:n}}function Nt(e,t){return e.transactions.
 some(r=>String(r.id||"")===t)}function _(e,t,r=[]){return e.revision=Number(e.revision||0)+1,e.lastMutationId=t,e.auditLog.push({mutationId:t,transactionIds:r,revision:e.revision}),
 Ct(e),e}function ft(e,t){return e.lastMutationId===t||e.auditLog.some(r=>r.mutationId===t)}function Wn(e){if(Ct(B(e)),!Array.isArray(e.transactions)||!Array.isArray(e.inventoryLots)||
 !Array.isArray(e.lotteries))throw new TypeError("V2 collections are not initialized")}function ce(e,t,r){if(t.reduce((i,s)=>i+F(s),0)<r)throw new Error("insufficient inventory");t.
@@ -385,24 +385,24 @@ date"){let r=String(e[t]||"");if(!dt(r))throw new TypeError(`${t} must be a vali
 t.openingBoxProduct||"").trim(),g=String(t.cardSet||t.cardCode||"").trim();if(!o||!ae.has(c)||!Number.isSafeInteger(l)||l<=0)throw new TypeError("invalid purchase fields");if(f===null?
 t.costUnknown!==!0:!Number.isFinite(f)||f<0)throw new TypeError("purchase unitCost must be explicit and non-negative");if(d&&(c!=="カード"||l!==1||!g))throw new TypeError("opene\
 d-box card fields are incomplete");if(d&&f!==0)throw new TypeError("a single acquired from an opened box must have zero cost");let m=`chat-purchase-${r}`,h=`chat-opening-${r}`,b=`${m}\
--lot`,v=qt(e,m),w=qt(e,h),x=e.inventoryLots.some(j=>String(j.id||"")===b);if(v||x||d&&w){if(v&&x&&(d?w:!w)&&ft(e,n))return{state:B(e),duplicate:!0,mutationId:n};throw new Error("pa\
-rtial duplicate purchase detected; manual review required")}let D=B(e),q=[],C="chat",N="",T=f;if(d){let j=k(d),$=D.inventoryLots.filter(X=>X.category==="BOX"&&F(X)>0&&k(X.productKey||
+-lot`,v=Nt(e,m),w=Nt(e,h),x=e.inventoryLots.some(j=>String(j.id||"")===b);if(v||x||d&&w){if(v&&x&&(d?w:!w)&&ft(e,n))return{state:B(e),duplicate:!0,mutationId:n};throw new Error("pa\
+rtial duplicate purchase detected; manual review required")}let D=B(e),N=[],C="chat",q="",T=f;if(d){let j=k(d),$=D.inventoryLots.filter(X=>X.category==="BOX"&&F(X)>0&&k(X.productKey||
 X.product)===j),Z=String(t.openingBoxPurchaseRequestId||"").trim();Z&&($=$.filter(X=>String(X.requestId||"")===Z));let yt=String(t.openingBoxCondition||"").trim();if(yt&&($=$.filter(
 X=>String(X.condition||"")===yt)),!$.length)throw new Error("opened box inventory was not found");if(!yt&&new Set($.map(X=>String(X.condition||""))).size>1)throw new Error("box con\
 dition is ambiguous");let mt=ce(D,$,1);D.transactions.push({id:h,type:"opening",product:d,productKey:d,category:"BOX",condition:yt||String($[0]?.condition||""),quantity:1,price:0,total:0,
-date:u,source:"chat",requestId:r,memo:`BOX開封｜${d}`,acquisitionCost:mt}),q.push(h),C="opening",N=`開封獲得｜${d}`,T=0}let E=T===null?null:T*l,A={id:m,type:"purchase",product:o,
-productKey:o,category:c,condition:i,set:c==="カード"?g:"",quantity:l,price:T,total:E,date:u,store:s,source:C,requestId:r,memo:N},I={id:b,product:o,productKey:o,category:c,condition:i,
-set:c==="カード"?g:"",quantity:l,unitCost:T,acquiredAt:u,store:s,source:C,sourceTransactionId:m,requestId:r,memo:N};if(Object.hasOwn(t,"pickupId")){let j=D.lotteries.filter(Z=>Z.
+date:u,source:"chat",requestId:r,memo:`BOX開封｜${d}`,acquisitionCost:mt}),N.push(h),C="opening",q=`開封獲得｜${d}`,T=0}let E=T===null?null:T*l,A={id:m,type:"purchase",product:o,
+productKey:o,category:c,condition:i,set:c==="カード"?g:"",quantity:l,price:T,total:E,date:u,store:s,source:C,requestId:r,memo:q},I={id:b,product:o,productKey:o,category:c,condition:i,
+set:c==="カード"?g:"",quantity:l,unitCost:T,acquiredAt:u,store:s,source:C,sourceTransactionId:m,requestId:r,memo:q};if(Object.hasOwn(t,"pickupId")){let j=D.lotteries.filter(Z=>Z.
 id===t.pickupId),$=j[0];if(!/^mobile:[a-f0-9]{64}$/.test(r)||!/^livepocket-[a-f0-9]{64}$/.test(t.pickupId)||j.length!==1||$.source!=="livepocket"||$.status!=="当選"||$.receiptStatus!==
 "未受取"||k($.title)!==k(o)||k($.store)!==k(s)||d||t.separateReport||$.notifiedDate&&u<$.notifiedDate||u>new Date(a+324e5).toISOString().slice(0,10))throw Object.assign(new TypeError(
 "invalid pickup target"),{reasonCode:"pickup-match"});Object.assign($,{status:"購入済",receiptStatus:"受取済み",receivedDate:u,updatedAt:new Date(a).toISOString()}),A.pickupId=
-$.id}return D.transactions.push(A),D.inventoryLots.push(I),q.push(m),_(D,n,q),{state:D,duplicate:!1,mutationId:n,transactionIds:q}}function Lr(e,t){let r=t.map(n=>[k(n.productKey||
+$.id}return D.transactions.push(A),D.inventoryLots.push(I),N.push(m),_(D,n,N),{state:D,duplicate:!1,mutationId:n,transactionIds:N}}function Lr(e,t){let r=t.map(n=>[k(n.productKey||
 n.product),Number(n.quantity)]).sort((n,a)=>n[0].localeCompare(a[0],"ja"));return JSON.stringify([e,r])}function Zn(e,t,r,n){let a=z(t);if(!Array.isArray(t.counts)||t.counts.length<
 1||t.counts.length>100)throw new TypeError("inventory count must contain 1 to 100 products");let o=t.counts.map(f=>{let d=String(f?.product||"").trim(),g=String(f?.category||"パック").
 trim(),m=Number(f?.quantity);if(!d||d.length>180||g!=="パック"||!Number.isSafeInteger(m)||m<0)throw new TypeError("inventory counts require a product, category パック, and a non-ne\
 gative integer");return{product:d,productKey:k(d),category:g,quantity:m}});if(new Set(o.map(f=>f.productKey)).size!==o.length)throw new TypeError("inventory count contains duplicat\
 e product names");let c=Lr(a,o),i=e.transactions.find(f=>f.type==="inventory-count"&&String(f.date||"")===a&&Array.isArray(f.counts)&&Lr(a,f.counts)===c);if(i)return{state:B(e),duplicate:!0,
-mutationId:n,transactionIds:[i.id]};let s=`chat-inventory-count-${r}`;if(qt(e,s)||e.inventoryLots.some(f=>String(f.id||"").startsWith(`${s}-lot-`)))throw new Error("partial duplica\
+mutationId:n,transactionIds:[i.id]};let s=`chat-inventory-count-${r}`;if(Nt(e,s)||e.inventoryLots.some(f=>String(f.id||"").startsWith(`${s}-lot-`)))throw new Error("partial duplica\
 te inventory count detected; manual review required");let u=B(e),l=[];o.forEach((f,d)=>{let g=u.inventoryLots.filter(b=>b.category==="パック"&&k(b.productKey||b.product)===f.productKey),
 m=g.reduce((b,v)=>b+F(v),0),h=Math.abs(f.quantity-m);if(f.quantity<m){let b=[...g].sort((v,w)=>{let x=D=>D.unitCost!==null&&D.unitCost!==void 0&&D.unitCost!==""&&Number.isFinite(Number(
 D.unitCost));return Number(x(v))-Number(x(w))||String(w.acquiredAt||"").localeCompare(String(v.acquiredAt||""))||String(w.id||"").localeCompare(String(v.id||""))});for(let v of b){
@@ -414,28 +414,28 @@ condition:"未開封",quantity:p,price:null,total:null,date:a,store:"現物棚�
 測しない。")}),_(u,n,[s]),{state:u,duplicate:!1,mutationId:n,transactionIds:[s]}}function Gn(e,t,r,n){let a=String(t.product||"").trim(),o=String(t.category||"").normalize("NF\
 KC").trim(),c=o.toUpperCase()==="PACK"?"パック":o,i=String(t.condition||"").trim(),s=String(t.store||t.soldTo||"").trim(),u=z(t),l=Number(t.quantity),p=Number(t.unitPrice??t.price),
 f=t.fee==null||String(t.fee).trim()===""?null:Number(t.fee);if(!a||!s||!ae.has(c)||!Number.isSafeInteger(l)||l<=0||!Number.isFinite(p)||p<=0||f!==null&&(!Number.isFinite(f)||f<0))throw new TypeError(
-"invalid sale fields");let d=`chat-sale-${r}`;if(qt(e,d)){if(ft(e,n))return{state:B(e),duplicate:!0,mutationId:n};throw new Error("sale ID exists without its mutation record; manua\
+"invalid sale fields");let d=`chat-sale-${r}`;if(Nt(e,d)){if(ft(e,n))return{state:B(e),duplicate:!0,mutationId:n};throw new Error("sale ID exists without its mutation record; manua\
 l review required")}let g=k(a),m=e.inventoryLots.filter(C=>F(C)>0&&C.category===c&&k(C.productKey||C.product)===g),h=C=>c==="BOX"?String(C||"").replace(/^シュリンク/,""):String(
 C||""),b=m.filter(C=>(!i||h(C.condition)===h(i))&&(!t.cardSet||k(C.set)===k(t.cardSet)));if(c==="カード"&&new Set(b.map(C=>k(C.set))).size>1)throw new Error("ambiguous card set");
 if(i&&!b.length)throw new Error("sale inventory was not found");if(!i&&new Set(b.map(C=>h(C.condition))).size>1)throw new Error("inventory condition is ambiguous");if(!b.length)throw new Error(
-"sale inventory was not found");let v=B(e),w=new Set(b.map(C=>C.id)),x=v.inventoryLots.filter(C=>w.has(C.id)),D=ce(v,x,l),q={id:d,type:"sale",product:a,productKey:a,category:c,condition:i||
-String(x[0]?.condition||""),quantity:l,price:p,total:p*l,fee:f,date:u,store:s,soldTo:s,source:"chat",requestId:r,acquisitionCost:D};return v.transactions.push(q),_(v,n,[d]),{state:v,
+"sale inventory was not found");let v=B(e),w=new Set(b.map(C=>C.id)),x=v.inventoryLots.filter(C=>w.has(C.id)),D=ce(v,x,l),N={id:d,type:"sale",product:a,productKey:a,category:c,condition:i||
+String(x[0]?.condition||""),quantity:l,price:p,total:p*l,fee:f,date:u,store:s,soldTo:s,source:"chat",requestId:r,acquisitionCost:D};return v.transactions.push(N),_(v,n,[d]),{state:v,
 duplicate:!1,mutationId:n,transactionIds:[d]}}function ti(e,t,r,n){let a=z(t),o=String(t.product||"").trim(),c=Number(t.quantity);if(!o||!Number.isSafeInteger(c)||c<=0)throw new TypeError(
 "invalid shrink removal");let i=B(e),s=i.inventoryLots.filter(p=>p.category==="BOX"&&p.condition==="あり"&&k(p.productKey||p.product)===k(o)&&(!t.store||k(p.store)===k(t.store)));
 if(s.length!==1)throw new Error("ambiguous or absent shrink source");let u=s[0];if(F(u)<c)throw new Error("insufficient inventory");F(u)===c?u.condition="なし":(u.quantity-=c,i.inventoryLots.
 push({...u,id:"unwrapped-"+r,quantity:c,condition:"なし"}));let l="condition-"+r;return i.transactions.push({id:l,type:"condition-change",product:o,category:"BOX",quantity:c,date:a,
 condition:"なし",store:u.store||"",requestId:r,source:"chat"}),_(i,n,[l]),{state:i,duplicate:!1,mutationId:n,transactionIds:[l]}}function ei(e,t,r,n){let a=String(t.product||"").
 trim(),o=z(t),c=Number(t.quantity),i=String(t.condition||"").trim(),s=String(t.store||"").trim();if(!a||!Number.isSafeInteger(c)||c<=0)throw new TypeError("invalid box opening fiel\
-ds");let u=`chat-opening-${r}`;if(qt(e,u)){if(ft(e,n))return{state:B(e),duplicate:!0,mutationId:n};throw new Error("opening ID exists without its mutation record; manual review req\
+ds");let u=`chat-opening-${r}`;if(Nt(e,u)){if(ft(e,n))return{state:B(e),duplicate:!0,mutationId:n};throw new Error("opening ID exists without its mutation record; manual review req\
 uired")}let l=e.inventoryLots.filter(v=>F(v)>0&&v.category==="BOX"&&k(v.productKey||v.product)===k(a));if(i&&(l=l.filter(v=>String(v.condition||"").replace(/^シュリンク/,"")===
 i.replace(/^シュリンク/,""))),s&&(l=l.filter(v=>k(v.store)===k(s))),!l.length)throw new Error("box inventory was not found");let p=Object.hasOwn(t,"sourceLots"),f=null;if(p){if(f=
 t.sourceLots,!Array.isArray(f)||f.length<1||f.length>20||f.length!==c||!Number.isSafeInteger(t.expectedRevision)||t.expectedRevision<0)throw new TypeError("exact box source asserti\
 ons and expectedRevision are required");if(e.revision!==t.expectedRevision){let D=new Error("box opening canonical revision changed");throw D.name="RevisionConflict",D}let v=new Set,
-w=new Set,x=[];for(let D of f){let q=String(D?.lotId||"").trim(),C=String(D?.purchaseRequestId||"").trim(),N=String(D?.store||"").trim(),T=String(D?.acquiredAt||""),E=D?.unitCost;if(!q||
-!C||!N||!dt(T)||!Number.isSafeInteger(E)||E<0||D.quantity!==1||v.has(q)||w.has(C))throw new TypeError("invalid or duplicated box source assertion");v.add(q),w.add(C);let A=l.find(j=>String(
-j.id)===q);if(!A||String(A.requestId||"")!==C||String(A.sourceTransactionId||"")!==`chat-purchase-${C}`||String(A.store||"")!==N||String(A.acquiredAt||"")!==T||Number(A.unitCost)!==
+w=new Set,x=[];for(let D of f){let N=String(D?.lotId||"").trim(),C=String(D?.purchaseRequestId||"").trim(),q=String(D?.store||"").trim(),T=String(D?.acquiredAt||""),E=D?.unitCost;if(!N||
+!C||!q||!dt(T)||!Number.isSafeInteger(E)||E<0||D.quantity!==1||v.has(N)||w.has(C))throw new TypeError("invalid or duplicated box source assertion");v.add(N),w.add(C);let A=l.find(j=>String(
+j.id)===N);if(!A||String(A.requestId||"")!==C||String(A.sourceTransactionId||"")!==`chat-purchase-${C}`||String(A.store||"")!==q||String(A.acquiredAt||"")!==T||Number(A.unitCost)!==
 E||F(A)!==1||T>o)throw new Error("exact box source lot not found or differs from expected evidence");let I=e.transactions.find(j=>j.id===A.sourceTransactionId);if(!I||I.type!=="pur\
-chase"||I.category!=="BOX"||k(I.productKey||I.product)!==k(a)||String(I.requestId||"")!==C||String(I.store||"")!==N||String(I.date||"")!==T||Number(I.price)!==E||Number(I.quantity)<
+chase"||I.category!=="BOX"||k(I.productKey||I.product)!==k(a)||String(I.requestId||"")!==C||String(I.store||"")!==q||String(I.date||"")!==T||Number(I.price)!==E||Number(I.quantity)<
 1)throw new Error("source lot and original purchase transaction do not match");x.push(A)}l=x}else if(l.length!==1)throw new Error("box source lots are ambiguous; explicit sourceLot\
 s and expectedRevision required");let d=B(e),g=new Set(l.map(v=>v.id)),m=d.inventoryLots.filter(v=>g.has(v.id)),h=ce(d,m,c),b={id:u,type:"opening",product:a,productKey:a,category:"\
 BOX",condition:"開封済み",quantity:c,price:0,total:0,date:o,store:s,source:"chat",requestId:r,acquisitionCost:h,memo:String(t.memo||`BOX開封｜${a}`),...f?{sourceLotIds:f.map(
@@ -446,13 +446,13 @@ t),s=Number(t.quantity??1),u=t.totalPrice??t.saleTotal,l=t.unitPrice??t.price,p=
 ""?null:Number(t.fee),g=Array.isArray(t.breakdown)?t.breakdown.map(w=>({product:String(w?.product||"").trim(),amountYen:Number(w?.amountYen),quantity:w?.quantity==null?null:Number(
 w.quantity)})):[];if(!a||!c||!ae.has(o)||!Number.isSafeInteger(s)||s<=0||!Number.isSafeInteger(f)||f<=0||!Number.isFinite(p)||p<=0||d!==null&&(!Number.isFinite(d)||d<0)||Math.round(
 p*s)!==f||g.some(w=>!w.product||!Number.isSafeInteger(w.amountYen)||w.amountYen<0||w.quantity!==null&&(!Number.isSafeInteger(w.quantity)||w.quantity<=0))||g.length&&g.reduce((w,x)=>w+
-x.amountYen,0)!==f)throw new TypeError("invalid aggregate sale fields");let m=`chat-sale-${r}`;if(qt(e,m)){if(ft(e,n))return{state:B(e),duplicate:!0,mutationId:n};throw new Error("\
+x.amountYen,0)!==f)throw new TypeError("invalid aggregate sale fields");let m=`chat-sale-${r}`;if(Nt(e,m)){if(ft(e,n))return{state:B(e),duplicate:!0,mutationId:n};throw new Error("\
 sale ID exists without its mutation record; manual review required")}let h=Pr(g);if(h&&e.transactions.some(w=>w.type==="sale"&&w.saleMode==="aggregate"&&w.date===i&&k(w.store||w.soldTo)===
 k(c)&&w.total===f&&Pr(w.breakdown)===h))throw new Ie("matching aggregate sale requires review");let b=B(e),v={id:m,type:"sale",saleMode:"aggregate",product:a,productKey:k(a),category:o,
 condition:String(t.condition||""),quantity:s,price:p,total:f,fee:d,date:i,store:c,soldTo:c,source:"chat",requestId:r,breakdown:g,inventoryEffect:"none",acquisitionCost:null,memo:String(
 t.memo||"開封済みカードのまとめ売却｜在庫は開封時に減算済み")};return b.transactions.push(v),_(b,n,[m]),{state:b,duplicate:!1,mutationId:n,transactionIds:[
 m]}}function ni(e,t,r,n){let a=String(t.product||"").trim(),o=z(t),c=Number(t.quantity),i=String(t.store||"").trim();if(!a||!Number.isSafeInteger(c)||c<=0)throw new TypeError("inva\
-lid pack opening fields");let s=`chat-opening-${r}`;if(qt(e,s)){if(ft(e,n))return{state:B(e),duplicate:!0,mutationId:n};throw new Error("opening ID exists without its mutation reco\
+lid pack opening fields");let s=`chat-opening-${r}`;if(Nt(e,s)){if(ft(e,n))return{state:B(e),duplicate:!0,mutationId:n};throw new Error("opening ID exists without its mutation reco\
 rd; manual review required")}let u=e.inventoryLots.filter(h=>F(h)>0&&h.category==="パック"&&k(h.productKey||h.product)===k(a)),l=new Set(Ar(t));if(l.size&&(u=u.filter(h=>l.has(String(
 h.requestId||"")))),i&&(u=u.filter(h=>k(h.store)===k(i))),!u.length)throw new Error("pack inventory was not found");if(u.length>1&&!l.size)throw new Error("pack source lot is ambig\
 uous; provide sourcePurchaseRequestId");let p=B(e),f=new Set(u.map(h=>h.id)),d=p.inventoryLots.filter(h=>f.has(h.id)),g=ce(p,d,c),m=i||String(d[0]?.store||"");return p.transactions.
@@ -497,12 +497,12 @@ t.product||f).trim(),g=String(t.store||"").trim(),m=String(t.owner||"").trim(),h
 createConfirmedWinIfMissing!==!0||!["screenshot","chat-report"].includes(v)||!f||!d||!g||!m||!ae.has(h)||!Number.isSafeInteger(b)||b<=0)throw Object.assign(new Error("lottery resul\
 t target was not found"),{reasonCode:"target-not-found"});let w=`chat-lottery-${r}`;if(e.lotteries.some(j=>String(j.id||"")===w))throw Object.assign(new Error("lottery result ID ex\
 ists without its mutation record"),{reasonCode:"invalid-transition"});let x=(j,$)=>{if(j==null||j==="")return null;let Z=Number(j);if(!Number.isSafeInteger(Z)||Z<0)throw new TypeError(
-`lottery ${$} must be a non-negative integer`);return Z},D=String(t.applicationDate||"");if(D&&!dt(D))throw new TypeError("applicationDate must be a valid YYYY-MM-DD date");let q=t.
-deadline?z(t,"deadline"):"",C=t.receiveDeadline?z(t,"receiveDeadline"):"",N=x(t.unitPrice,"unitPrice"),T=x(t.officialMsrpYen,"officialMsrpYen"),E=x(t.expectedPurchaseTotal,"expecte\
+`lottery ${$} must be a non-negative integer`);return Z},D=String(t.applicationDate||"");if(D&&!dt(D))throw new TypeError("applicationDate must be a valid YYYY-MM-DD date");let N=t.
+deadline?z(t,"deadline"):"",C=t.receiveDeadline?z(t,"receiveDeadline"):"",q=x(t.unitPrice,"unitPrice"),T=x(t.officialMsrpYen,"officialMsrpYen"),E=x(t.expectedPurchaseTotal,"expecte\
 dPurchaseTotal"),A=String(t.officialProductUrl||"").trim();if(A&&(!/^https:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/.test(A)||A.length>1024))throw new TypeError("official product URL must be\
- HTTPS");let I=B(e);return I.lotteries.push({id:w,title:f,store:g,status:"当選",deadline:q,resultDate:c,receiveDeadline:C,receiptStatus:"未受取",receivedDate:"",memo:String(t.
+ HTTPS");let I=B(e);return I.lotteries.push({id:w,title:f,store:g,status:"当選",deadline:N,resultDate:c,receiveDeadline:C,receiptStatus:"未受取",receivedDate:"",memo:String(t.
 memo||""),owner:m,applicationDate:D,source:"chat",requestId:r,evidenceType:v,product:d,productId:String(t.productId||""),category:h,quantity:b,shrinkStatus:String(t.shrinkStatus||"\
-未選択"),unitPrice:N,officialMsrpYen:T,officialProductUrl:A,officialMsrpCheckedAt:String(t.officialMsrpCheckedAt||""),expectedPurchaseTotal:E,paymentStatus:String(t.paymentStatus||
+未選択"),unitPrice:q,officialMsrpYen:T,officialProductUrl:A,officialMsrpCheckedAt:String(t.officialMsrpCheckedAt||""),expectedPurchaseTotal:E,paymentStatus:String(t.paymentStatus||
 "未購入・未支出"),createdAt:new Date(a).toISOString(),updatedAt:new Date(a).toISOString()}),Rt(I,"chatLotteryResultIds",r,500),_(I,n,[]),{state:I,duplicate:!1,mutationId:n,lotteryIds:[
 w],createdFromConfirmedResult:!0}}let u=B(e),l=u.lotteries.find(f=>f.id===s[0].id);if(o==="落選"&&(l.status==="購入済"||l.receiptStatus==="受取済み"))throw new Error("cann\
 ot mark a purchased or received lottery as lost");o==="当選"&&(l.status==="購入済"||l.receiptStatus==="受取済み")||(l.status=o),l.resultDate=c,o==="当選"&&t.receiveDeadline&&
@@ -519,9 +519,9 @@ p>v.receiptReportedDate||v.receivedDate&&v.receivedDate!==p)throw new Bt("verifi
 E.orderNumber,E.receiptOrderId].includes(i)))throw new Bt("order is linked to multiple lottery records");let w=E=>[E.productKey,E.product].some(A=>A&&$t(A)===$t(m)),x=E=>E.sourceLotteryId===
 c||E.orderNumber===i&&k(E.store)===k(h)||!E.sourceLotteryId&&(!E.orderNumber||!E.store)&&w(E)&&(!E.store||k(E.store)===k(h));if(e.transactions.some(E=>E.type==="purchase"&&x(E))||e.
 inventoryLots.some(x))throw new Bt("existing purchase or stock requires reconciliation");let D=$r(e,{product:m,category:"BOX",condition:s==="シュリンクあり"?"あり":s,quantity:u,
-unitCost:l,date:d,store:h},r,n),q=D.state,C=q.lotteries.find(E=>E.id===c),N=q.transactions.find(E=>E.id===D.transactionIds[0]),T=q.inventoryLots.find(E=>E.sourceTransactionId===N.id);
-return Object.assign(N,{sourceLotteryId:c,orderNumber:i}),Object.assign(T,{sourceLotteryId:c,acquiredAt:p}),Object.assign(C,{status:"購入済",receiptStatus:"受取済み",receivedDate:p,
-updatedAt:new Date(a).toISOString()}),Rt(q,"chatLotteryReceiptIds",r,500),Ct(q),{...D,lotteryIds:[c]}}var Gt=class extends Error{};function jr(e){return k(e).replace(/^ポケモンカードゲームmega拡張パック/,
+unitCost:l,date:d,store:h},r,n),N=D.state,C=N.lotteries.find(E=>E.id===c),q=N.transactions.find(E=>E.id===D.transactionIds[0]),T=N.inventoryLots.find(E=>E.sourceTransactionId===q.id);
+return Object.assign(q,{sourceLotteryId:c,orderNumber:i}),Object.assign(T,{sourceLotteryId:c,acquiredAt:p}),Object.assign(C,{status:"購入済",receiptStatus:"受取済み",receivedDate:p,
+updatedAt:new Date(a).toISOString()}),Rt(N,"chatLotteryReceiptIds",r,500),Ct(N),{...D,lotteryIds:[c]}}var Gt=class extends Error{};function jr(e){return k(e).replace(/^ポケモンカードゲームmega拡張パック/,
 "").replace(/box$/,"").replace(/^[「『]+|[」』]+$/g,"")}function ci(e,t,r,n,a){let o=pt(t.owner),c=jr(t.title||t.product),i=k(t.store),s=z(t,"reportedDate"),u=t.receivedDate?z(
 t,"receivedDate"):"",l=t.resultDate?z(t,"resultDate"):"",p=u||s;if(t.receiptStatusOnly!==!0||!["self","family"].includes(o)||!c||!i||u&&u>s||l&&l>p||Object.hasOwn(t,"verifiedBoxPur\
 chase"))throw new TypeError("invalid delivery status report");let f=e.lotteries.filter(v=>{let w=pt(v.owner),x=String(v.resultDate||"").slice(0,10);return jr(v.title||v.product)===
@@ -606,7 +606,7 @@ subject:e="",text:t="",resultOnly:r=!1}={}){let n=String(e),a=String(t),o=(n+`
 `+a).normalize("NFKC"),c=Fr.test(n),i=di.test(n)||_r.test(n)||_r.test(n+`
 `+a)&&!Fr.test(n);return fi.test(o)?r&&!c?{kind:"ignore",reason:"not-result"}:c?{kind:"result"}:i?{kind:"application"}:{kind:"ignore",reason:"not-lottery-mail"}:{kind:"ignore",reason:"\
 not-card-related"}}var gi=e=>ot("sha256").update(e).digest("hex"),Jr=/トレカ|トレーディングカード|ポケモンカード|ポケカ|ONE ?PIECE.*カード|ワンピース.*カード|遊戯王|ユニオンアリーナ|UNION ?ARENA|ドラゴンボール.*カード|デュエル・?マスターズ|ヴァイスシュヴァルツ/i;
-function Nt(e,t){let r=new RegExp("^[・●■◆* ]*(?:"+t+")[ ]*:[ ]*(.*)$","i"),n=[...new Set(e.map(a=>a.match(r)?.[1]?.trim()).filter(Boolean))];if(n.length>1)throw Error("conf\
+function qt(e,t){let r=new RegExp("^[・●■◆* ]*(?:"+t+")[ ]*:[ ]*(.*)$","i"),n=[...new Set(e.map(a=>a.match(r)?.[1]?.trim()).filter(Boolean))];if(n.length>1)throw Error("conf\
 lict");return n[0]||""}function Le(e){if(!e)return[];let t=[...e.matchAll(/(?:(20\d\d)[年\/.\-])?(\d{1,2})[月\/.\-](\d{1,2})日?/g)];if(!t.length&&/未定|後日/.test(e))return[];
 if(!t.length||!t[0][1]||t.length>2)throw Error("date");let r=t.map(([,n,a,o])=>[n||t[0][1],a.padStart(2,"0"),o.padStart(2,"0")].join("-"));if(r[0]>r[r.length-1]||r.some(n=>!Number.
 isFinite(Date.parse(n))||new Date(n).toISOString().slice(0,10)!==n))throw Error("date");return r}function Yr({text:e,subject:t,domain:r,internalDate:n,authenticated:a}){let o=e.normalize(
@@ -615,14 +615,14 @@ isFinite(Date.parse(n))||new Date(n).toISOString().slice(0,10)!==n))throw Error(
 `+o))return{ignore:!0};let c=o.split(`
 `).map(p=>p.trim()),s=Xr({subject:t,text:o}).kind==="application"||/応募(?:を受け付けました|が完了しました)|申込(?:み)?受付完了/.test(o),u=/落選(?:となりました|しました|いたしました)|ご用意できませんでした/.
 test(o),l=/当選(?:となりました|されました|しました|いたしました|おめでとうございます)/.test(o);if(!s&&!l&&!u&&/抽選販売(?:開始|のお知らせ)|応募受付中|応募はこちら|キャンペーン開催/.
-test(t))return{ignore:!0};if(!a)return{};try{let p=Nt(c,"応募(?:受付)?(?:番号|ID)|お?申(?:し)?込(?:み)?(?:受付)?(?:番号|ID)|エントリー(?:番号|ID)|抽選受付番号"),
-f=Nt(c,"商品名|対象商品|抽選商品|応募商品|お申込み商品"),d=Nt(c,"店舗名|応募店舗|販売店|ショップ名|ストア名|受取店舗|お受け取り店舗|受け取り店舗"),
-g=Nt(c,"抽選結果|当落|結果");if(!/^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$/.test(p)||!Jr.test(f)||!d||f.length>200||d.length>120||g&&!["当選","落選"].includes(g)||!/^\d{12,14}$/.
-test(String(n)))return{};let m=l||g==="当選",h=u||g==="落選";if(m&&h||!m&&!h&&!s||(m||h)&&s&&!g)return{};let b=new Date(Number(n)+324e5).toISOString().slice(0,10),v=Le(Nt(c,"結果\
-発表日?|抽選結果発表(?:予定)?日?|当選発表(?:予定)?日?|発表期間")),w=Le(Nt(c,"受取期限日?|受け取り期限日?|受取期間|受け取り期間")),x=Le(
-Nt(c,"購入期限日?|購入期間|支払期限")),q={livePocketKey:"lottery:v1:"+gi(JSON.stringify(["retailer-v1",r,p])),title:f,store:d,...w.length?{receiveDeadline:w.at(-1)}:{},
-...x.length?{purchaseDeadline:x.at(-1)}:{}};return m||h?Object.assign(q,{type:"lottery-result-exact",status:m?"当選":"落選",resultDate:b}):Object.assign(q,{type:"lottery",status:"\
-応募済",applicationDate:b,resultDate:v[0]||"",resultDateEnd:v[1]||""}),{draft:{command:q},retailer:!0,announce:v}}catch{return{}}}var yi=new Set(["application","result","receipt"]),mi=120,hi=200;function Vr(e){return typeof e=="string"?e.normalize("NFKC").trim():""}function Hr(e){return/[\u0000-\u001f\u007f]/.
+test(t))return{ignore:!0};if(!a)return{};try{let p=qt(c,"応募(?:受付)?(?:番号|ID)|お?申(?:し)?込(?:み)?(?:受付)?(?:番号|ID)|エントリー(?:番号|ID)|抽選受付番号"),
+f=qt(c,"商品名|対象商品|抽選商品|応募商品|お申込み商品"),d=qt(c,"店舗名|応募店舗|販売店|ショップ名|ストア名|受取店舗|お受け取り店舗|受け取り店舗"),
+g=qt(c,"抽選結果|当落|結果");if(!/^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$/.test(p)||!Jr.test(f)||!d||f.length>200||d.length>120||g&&!["当選","落選"].includes(g)||!/^\d{12,14}$/.
+test(String(n)))return{};let m=l||g==="当選",h=u||g==="落選";if(m&&h||!m&&!h&&!s||(m||h)&&s&&!g)return{};let b=new Date(Number(n)+324e5).toISOString().slice(0,10),v=Le(qt(c,"結果\
+発表日?|抽選結果発表(?:予定)?日?|当選発表(?:予定)?日?|発表期間")),w=Le(qt(c,"受取期限日?|受け取り期限日?|受取期間|受け取り期間")),x=Le(
+qt(c,"購入期限日?|購入期間|支払期限")),N={livePocketKey:"lottery:v1:"+gi(JSON.stringify(["retailer-v1",r,p])),title:f,store:d,...w.length?{receiveDeadline:w.at(-1)}:{},
+...x.length?{purchaseDeadline:x.at(-1)}:{}};return m||h?Object.assign(N,{type:"lottery-result-exact",status:m?"当選":"落選",resultDate:b}):Object.assign(N,{type:"lottery",status:"\
+応募済",applicationDate:b,resultDate:v[0]||"",resultDateEnd:v[1]||""}),{draft:{command:N},retailer:!0,announce:v}}catch{return{}}}var yi=new Set(["application","result","receipt"]),mi=120,hi=200;function Vr(e){return typeof e=="string"?e.normalize("NFKC").trim():""}function Hr(e){return/[\u0000-\u001f\u007f]/.
 test(e)}function Qr(e={},t){let{kind:r,retailerKey:n,applicationId:a}=e;if(!yi.has(r))throw new TypeError("lottery event kind is invalid");let o=Vr(n).toLocaleLowerCase("ja").replace(
 /\s+/g," "),c=Vr(a);if(!o||!c)return{status:"review",reasonCode:"lottery-identity-incomplete"};if(o.length>mi||c.length>hi||Hr(o)||Hr(c))return{status:"review",reasonCode:"lottery-\
 identity-invalid"};let i=JSON.stringify(["toreca-vault-lottery-event",1,r,o,c]);return{status:"ready",businessEventKey:`lottery:v1:${t(i)}`}}function Pe(e){return Qr(e,t=>ot("sha256").update(t).digest("hex"))}var Wr=/^20\d{2}-\d{2}-\d{2}$/,bi=/ポケカ|ポケモンカード|ワンピース|ONE ?PIECE|ドラゴンボール|ユニオンアリーナ|UNION ?ARENA|遊戯王/i,vi=/^\[LivePocket\](抽選申込完了|抽選結果)のお知らせ\s*\((\d{8,16})\)$/,
@@ -631,20 +631,20 @@ r=0,n=[];for(let[,a,o,c]of t){if(a&&(r=Number(a)),!r)return null;let i=`${r}-${o
 +s)||s.toISOString().slice(0,10)!==i)return null;n.push(i)}return n.length>2||n[1]<n[0]?null:n}function Zr({from:e="",authenticated:t=!1,internalDate:r,subject:n="",text:a=""}={}){
 if(t!==!0||!wi.test(e)||typeof n!="string"||typeof a!="string"||M.byteLength(a,"utf8")>512*1024)return null;let o=vi.exec(n.normalize("NFKC").trim());if(!o)return null;let c=a.normalize(
 "NFKC").replace(/\r/g,""),i=zt(c,/^イベント名\s*:\s*([^\n]+)$/gm);if(!bi.test(i))return null;let s=o[1]==="抽選結果"?"result":"application",u={kind:s},l=zt(c,/^申込番号\s*:\s*(\d{8,16})\s*$/gm),
-p=zt(c,/^会場\s*:\s*([^\n]+)$/gm).replace(/\s*\([^()]*[都道府県]\)\s*$/,"").trim(),f=p;if(/\(全国各地\)$/.test(p)){let N=new Set;for(let A of c.split(`
+p=zt(c,/^会場\s*:\s*([^\n]+)$/gm).replace(/\s*\([^()]*[都道府県]\)\s*$/,"").trim(),f=p;if(/\(全国各地\)$/.test(p)){let q=new Set;for(let A of c.split(`
 `)){let I=A.trim().match(/^(?:チケット名:\s*)?【([^【】]{1,90}店)】/)?.[1]||A.trim().match(/^(?:チケット名:\s*)?([^:【】]{1,90}店)\s*:\s*[¥￥]\s*\d/)?.[1];if(I)
-N.add(I);else{let j=A.trim().match(/^チケット名:[ \t]*([^:【】店]{1,89}店)$/)?.[1]||A.trim().match(/^(?:チケット名:[ \t]*)?([^:【】店]{1,89}店)[ \t]+ポケモンカード[^店\n]*$/)?.[1];
-j&&!/各店$|全店$|[、,\/・]|または|いずれか/.test(j)&&N.add(j)}}let T=p.split(/[ (]/)[0],[E]=N;N.size===1?f=E.startsWith(T)?E:T+" "+E:f=""}let d=i.replace(/^【[^】]+】\s*/,
+q.add(I);else{let j=A.trim().match(/^チケット名:[ \t]*([^:【】店]{1,89}店)$/)?.[1]||A.trim().match(/^(?:チケット名:[ \t]*)?([^:【】店]{1,89}店)[ \t]+ポケモンカード[^店\n]*$/)?.[1];
+j&&!/各店$|全店$|[、,\/・]|または|いずれか/.test(j)&&q.add(j)}}let T=p.split(/[ (]/)[0],[E]=q;q.size===1?f=E.startsWith(T)?E:T+" "+E:f=""}let d=i.replace(/^【[^】]+】\s*/,
 "").replace(/^(?:ポケカ|ポケモンカード)?\s*抽選(?:販売)?\s*[(「](.*)[)」]$/,"$1").trim(),g={classification:u,identity:{status:"review",reasonCode:"livepocket-eviden\
 ce-incomplete"}},m=/^\d{12,14}$/.test(String(r))?Number(r):NaN;if(!l||o[2]!==l||!d||d.length>200||!f||f.length>120||!Number.isSafeInteger(m))return g;let h=new Date(m+9*36e5).toISOString().
 slice(0,10);if(!Wr.test(h))return g;let b={retailerKey:"livepocket",applicationId:l},v={...Pe({kind:s,...b}),businessEventIdentity:b},w=Pe({kind:"application",...b}).businessEventKey,
-x=je(zt(c,/^イベント開催日\s*:\s*([^\n]+)$/gm));if(!x)return g;let D=x.length?{saleStart:x[0],saleEnd:x.at(-1)}:{},q={};for(let[N,T]of[["receiveDeadline",/^(?:受取|受け取り|引換)期限[ \t]*:[ \t]*([^\n]+)$/gm],
-["purchaseDeadline",/^購入期限[ \t]*:[ \t]*([^\n]+)$/gm]]){let E=je(zt(c,T));E?.length&&(q[N]=E.at(-1))}let C;if(s==="application"){let N=zt(c,/^当選発表予定日\s*:\s*([^\n]+)$/gm),
-T=h.slice(0,4),E=/^\d{1,2}[月/.-]\s*\d{1,2}/.test(N),A=E&&D.saleStart?.startsWith(T+"-"),I=E&&!A?[]:je(A?T+"/"+N:N);A&&I&&(I[0]<h||I.at(-1)>D.saleStart)&&(I=[]);let j=/^(?:\d{1,2}月(?:上|中|下)旬|\d{1,2}[月/]\d{1,2}(?:日)?(?:[~〜]\d{1,2}[月/]\d{1,2}日?)?)$/.
-test(N)?N:"";if(!I&&/20\d{2}[年/.-]/.test(N))return g;I??(I=[]),C={type:"lottery",title:d,store:f,status:"応募済",applicationDate:h,livePocketKey:w,...q,...D,...!I.length&&j?{announcementHint:j}:
-{},...I.length?{resultDate:I[0],...I[1]?{resultDateEnd:I[1]}:/(?:[〜~～]|以降)/.test(N)?{resultDateOpenEnded:"yes"}:{}}:{}}}else{let N=/落選(?:となりました|しました|のお知らせ)/.
-test(c),T=/(?:ご?当選)(?:となりました|されました|しました|いたしました|おめでとうございます)/.test(c);if(N===T)return g;C={type:"lottery-result-ex\
-act",title:d,store:f,status:N?"落選":"当選",resultDate:h,livePocketKey:w,...q,...D}}return{classification:u,identity:v,draft:{command:C,businessEventIdentity:b}}}var xi=e=>ot("sha256").update(e).digest("hex"),Si='newer_than:30d {from:noreply@livepocket.jp subject:抽選 subject:応募完了 subject:当選 subject:落選 subject:申込完了 subject:当落 subject:ご用意できません\
+x=je(zt(c,/^イベント開催日\s*:\s*([^\n]+)$/gm));if(!x)return g;let D=x.length?{saleStart:x[0],saleEnd:x.at(-1)}:{},N={};for(let[q,T]of[["receiveDeadline",/^(?:受取|受け取り|引換)期限[ \t]*:[ \t]*([^\n]+)$/gm],
+["purchaseDeadline",/^購入期限[ \t]*:[ \t]*([^\n]+)$/gm]]){let E=je(zt(c,T));E?.length&&(N[q]=E.at(-1))}let C;if(s==="application"){let q=zt(c,/^当選発表予定日\s*:\s*([^\n]+)$/gm),
+T=h.slice(0,4),E=/^\d{1,2}[月/.-]\s*\d{1,2}/.test(q),A=E&&D.saleStart?.startsWith(T+"-"),I=E&&!A?[]:je(A?T+"/"+q:q);A&&I&&(I[0]<h||I.at(-1)>D.saleStart)&&(I=[]);let j=/^(?:\d{1,2}月(?:上|中|下)旬|\d{1,2}[月/]\d{1,2}(?:日)?(?:[~〜]\d{1,2}[月/]\d{1,2}日?)?)$/.
+test(q)?q:"";if(!I&&/20\d{2}[年/.-]/.test(q))return g;I??(I=[]),C={type:"lottery",title:d,store:f,status:"応募済",applicationDate:h,livePocketKey:w,...N,...D,...!I.length&&j?{announcementHint:j}:
+{},...I.length?{resultDate:I[0],...I[1]?{resultDateEnd:I[1]}:/(?:[〜~～]|以降)/.test(q)?{resultDateOpenEnded:"yes"}:{}}:{}}}else{let q=/落選(?:となりました|しました|のお知らせ)/.
+test(c),T=/(?:ご?当選)(?:となりました|されました|しました|いたしました|おめでとうございます)/.test(c);if(q===T)return g;C={type:"lottery-result-ex\
+act",title:d,store:f,status:q?"落選":"当選",resultDate:h,livePocketKey:w,...N,...D}}return{classification:u,identity:v,draft:{command:C,businessEventIdentity:b}}}var xi=e=>ot("sha256").update(e).digest("hex"),Si='newer_than:30d {from:noreply@livepocket.jp subject:抽選 subject:応募完了 subject:当選 subject:落選 subject:申込完了 subject:当落 subject:ご用意できません\
 でした subject:抽選申込み} {ポケモンカード ポケカ トレカ 遊戯王 ワンピース ONEPIECE "ONE PIECE" ユニオンアリーナ ドラゴンボール デュエルマスターズ ヴァイスシュヴァルツ from:noreply@livepocket.jp}',
 tn="hourlyLivePocket_",Gr=()=>ScriptApp.getProjectTriggers().filter(e=>e.getHandlerFunction()===tn);function en(e,t=0){if(!e||t>8||e.filename||e.body?.attachmentId)return"";if(e.mimeType===
 "text/plain"&&e.body?.data&&e.body.data.length<72e4){let r=e.body.data,n=typeof r=="string"?Utilities.base64DecodeWebSafe(r):Array.from(r);return Utilities.newBlob(n).getDataAsString(
@@ -656,13 +656,13 @@ subject)?Zr(s)||{}:{ignore:!0}:a==="livepocket.jp"?{}:Yr(s)}function rn(e,t=()=>
 f=>f.domain==="livepocket.jp"&&n.get(f.key)==="review").map(f=>f.key)),c=Date.now(),i,s=!1,u=0,l=0,p=0;do{t("検索");let f=Gmail.Users.Messages.list("me",{q:Si,maxResults:100,...i?
 {pageToken:i}:{}});for(let{id:d}of f.messages||[]){let g=xi(d);if(n.has(g)&&!o.delete(g))continue;if(l>=40||Date.now()-c>35e3){s=!0;break}t("取得");let m=Gmail.Users.Messages.get(
 "me",d,{format:"full",fields:"id,internalDate,payload"});if(m.id!==d)throw Error("message mismatch");l++;let h=()=>{n.set(g,"review-v2");let x=Number(m.internalDate),D=Number.isFinite(
-x)?new Date(x+324e5).toISOString().slice(0,10):"",q=String(m.payload?.headers?.find(C=>C.name.toLowerCase()==="from")?.value||"").match(/@([a-z0-9.-]{3,90})>?$/i)?.[1]||"送信元未確認";
-a.some(C=>C.key===g)||a.push({key:g,date:D,domain:q})};t("解析");let b=ki(m);if(b.ignore){n.set(g,"ignore");continue}let v=b.draft;if(!v){h();continue}let w={...v.command,requestId:"\
-mail:"+g};try{t("照合");let x=Mt(r,w);if(!x.duplicate&&(r=x.state,u++,b.retailer)){let D=r.lotteries.find(q=>q.id===x.lotteryIds[0]);D.mailProvider="retailer",b.announce.length&&
+x)?new Date(x+324e5).toISOString().slice(0,10):"",N=String(m.payload?.headers?.find(C=>C.name.toLowerCase()==="from")?.value||"").match(/@([a-z0-9.-]{3,90})>?$/i)?.[1]||"送信元未確認";
+a.some(C=>C.key===g)||a.push({key:g,date:D,domain:N})};t("解析");let b=ki(m);if(b.ignore){n.set(g,"ignore");continue}let v=b.draft;if(!v){h();continue}let w={...v.command,requestId:"\
+mail:"+g};try{t("照合");let x=Mt(r,w);if(!x.duplicate&&(r=x.state,u++,b.retailer)){let D=r.lotteries.find(N=>N.id===x.lotteryIds[0]);D.mailProvider="retailer",b.announce.length&&
 !D.resultDate&&(D.resultDate=b.announce[0],D.resultDateEnd=b.announce[1]||"")}n.set(g,"ok")}catch(x){if(x instanceof TypeError||x.reasonCode||/ambiguous/.test(x.message))h();else throw x}}
 i=f.nextPageToken}while(!s&&i&&++p<10);return i&&(s=!0),l&&(r.automation.livePocketSeen=[...n].slice(-1500),r.automation.mailReviews=a.filter(f=>!["ok","ignore"].includes(n.get(f.key))).
 slice(-150)),{state:r,checked:l,added:u,remaining:s,review:r.automation.mailReviews?.length||0}}function nn(){return Gr().length||ScriptApp.newTrigger(tn).timeBased().everyHours(1).
-create(),Gr().length}var Kt=e=>ot("sha256").update(e).digest("hex"),st=()=>new Date(Date.now()+324e5).toISOString().slice(0,10),re="vault3:";function at(e,t=e.getProperty(re+"head")){if(!t)return qe();
+create(),Gr().length}var Kt=e=>ot("sha256").update(e).digest("hex"),st=()=>new Date(Date.now()+324e5).toISOString().slice(0,10),re="vault3:";function at(e,t=e.getProperty(re+"head")){if(!t)return Ne();
 if(!["a","b"].includes(t))throw Error("pointer");let r=re+t,{n,sum:a}=JSON.parse(e.getProperty(r));if(!Number.isInteger(n)||n<1||n>28)throw Error("chunks");let o=e.getProperties(),
 c=Array.from({length:n},(s,u)=>o[r+u]).join("");if(Kt(c)!==a)throw Error("checksum");let i=JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(c),"application/gzip")).
 getDataAsString("UTF-8"));return Ct(i),sr(i),i}function W(e,t){Ct(t);let r=Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(t),"application/json")).getBytes()),
@@ -692,18 +692,19 @@ button class="btn" data-checked="'+K(g.key)+'">確認済みにする</button></p
 "自動確認オフ")+"<br>"+o+'<br><button id="sync" class="btn">'+(c?"今すぐ確認":"自動取込を開始")+"</button>"+s+"</div>",l=new Date,p={...e,transactions:e.transactions.
 map(g=>{let m=e.automation.expenses?.["tx-"+g.id];if(g.type!=="sale")return g;let h=e.automation.travel?.["tx-"+g.id]?.value??0;return{...g,acquisitionCost:m?.cost??g.acquisitionCost,
 fee:(m?.fee??g.fee??0)+h}})},f=Ce(n,e,l);return{html:Tr(p,e.revision,String(t.month||""),l,String(t.type||"all"),"",{reporting:!0,selectedDate:String(t.date||"")}).replace('<div cl\
-ass="metrics">',g=>hr(e,K,l)+lr(e,K,l)+Er(f,K)+nr(e)+g).replace('<section class="panel" id="history">',g=>g+Di(e)+qr(e,K,l)+er(e,K,st())).replace("確定売却益","売却益（原価判明分）").
+ass="metrics">',g=>hr(e,K,l)+lr(e,K,l)+Er(f,K)+nr(e)+g).replace('<section class="panel" id="history">',g=>g+Di(e)+Nr(e,K,l)+er(e,K,st())).replace("確定売却益","売却益（原価判明分）").
 replace("件の原価・費用確認済み売却","件の原価判明 · 費用空欄は0円").replaceAll("確定利益 ","純利益 ").replace("STAGING · ","").replace('<main id=\
 "top">','<main id="top">'+u+Ei(e)).replace("Toreca Vault · ステージング","Toreca Vault").replace(/<div class="warning">.*?<\/div>/,'<div class="warning">本人限定 · この台帳の登録分のみ集計し\
-ています。過去の参照分を含む年別収支は履歴から確認できます。</div>'),trend:f,message:r,view:["inventory","calendar","history"].includes(t.view)?t.view:
-"top",focus:!!t.date}}function nt(e={},t=""){let r=Ur(st(),e,t).replace(/<script[^>]*><\/script>/g,"").replace("内容を確認してください。注文は","シングルは指定なしで美品登録。売却時は査\
-定結果と実際の単価を入力してください。注文は").replace('<button name="action" value="submit">',n=>"<details"+(e.ticket?" open":"")+'><summary>チャット連携（任意）</summ\
-ary><label>引き継ぎ受付ID<input name="ticket" maxlength="26" value="'+K(e.ticket)+'" '+(e.pendingId&&e.ticket?"readonly":"")+"></label><small>通常の報告は空欄のままで送信できます。</small></det\
-ails>"+n).replace("端末内で読み取り","端末内で確認").replace("写真は送信されません。読み取った文字は送信前に編集できます。","写真は端末内だけで表示\
-します。文字認識非対応の機種では商品・金額を入力してください。");return{html:e.pendingId?r.replace('<select name="kind">',n=>'<input type="hidden" na\
-me="pendingId" value="'+K(e.pendingId)+'">'+n):r,view:"report"}}function Oi(){return HtmlService.createHtmlOutput(`<!doctype html><html lang="ja" style="background:#0b1220;color-sc\
-heme:dark"><head><meta charset="utf-8"><style id="theme"></style></head><body style="background:#0b1220;color:#eef5fa"><div id="notice" role="status" style="padding:12px;text-align\
-:center;color:#80e3c6">Toreca Vault を読み込み中…</div><div id="screen"></div><script>const $=s=>document.querySelector(s);
+ています。過去の参照分を含む年別収支は履歴から確認できます。</div>'),trend:JSON.stringify(f),message:r,view:["inventory","calendar","history"].includes(
+t.view)?t.view:"top",focus:!!t.date}}function nt(e={},t=""){let r=Ur(st(),e,t).replace(/<script[^>]*><\/script>/g,"").replace("内容を確認してください。注文は","シングルは\
+指定なしで美品登録。売却時は査定結果と実際の単価を入力してください。注文は").replace('<button name="action" value="submit">',n=>"<details"+(e.ticket?
+" open":"")+'><summary>チャット連携（任意）</summary><label>引き継ぎ受付ID<input name="ticket" maxlength="26" value="'+K(e.ticket)+'" '+(e.pendingId&&e.ticket?"read\
+only":"")+"></label><small>通常の報告は空欄のままで送信できます。</small></details>"+n).replace("端末内で読み取り","端末内で確認").replace("写真は送信され\
+ません。読み取った文字は送信前に編集できます。","写真は端末内だけで表示します。文字認識非対応の機種では商品・金額を入力してください。");
+return{html:e.pendingId?r.replace('<select name="kind">',n=>'<input type="hidden" name="pendingId" value="'+K(e.pendingId)+'">'+n):r,view:"report"}}function Oi(){return HtmlService.
+createHtmlOutput(`<!doctype html><html lang="ja" style="background:#0b1220;color-scheme:dark"><head><meta charset="utf-8"><style id="theme"></style></head><body style="background:#\
+0b1220;color:#eef5fa"><div id="notice" role="status" style="padding:12px;text-align:center;color:#80e3c6">Toreca Vault を読み込み中…</div><div id="screen"></div><script>const $=s=>docume\
+nt.querySelector(s);
 const host=$('#screen'), note=$('#notice');
 let busy=false, retry=0;
 function send(action,options={},form={}){
@@ -769,7 +770,7 @@ us:12px;font-weight:bold}
     const links=document.querySelectorAll('.bottom a');
     links[['top','inventory','calendar','history'].indexOf(result.view)]?.setAttribute('aria-current','page');
     if(result.view==='top'){
-      if(result.trend)plot(result.trend);
+      try{plot(JSON.parse(result.trend))}catch(err){document.getElementById('chart').textContent='グラフを表示できません。再読み込みしてください。 '+err.name}
       const btn=document.createElement('button');
       btn.className='btn';btn.textContent='保存と重複防止をテスト';
       btn.onclick=()=>send('check');$('footer').append(document.createElement('br'),btn);
@@ -907,12 +908,12 @@ null;return last==null||!Number.isFinite(p)?'—':money(last-p)};
   };
 }
 </script></body></html>`).setTitle("Toreca Vault").addMetaTag("viewport","width=device-width, initial-scale=1")}function Ci(e){let t="selfcheck",r=Utilities.getUuid();if(e.setProperty(
-t,r),e.getProperty(t)!==r)throw Error("storage");e.deleteProperty(t);let n=qe(),a={kind:"購入",product:"動作確認用BOX",store:"架空店",date:st(),category:"BOX",quantity:"2",
+t,r),e.getProperty(t)!==r)throw Error("storage");e.deleteProperty(t);let n=Ne(),a={kind:"購入",product:"動作確認用BOX",store:"架空店",date:st(),category:"BOX",quantity:"2",
 condition:"あり",price:"1000"};for(let s of[a,{...a,kind:"売却",quantity:"1",price:"2300",fee:"100"}])for(let u=0;u<2;u++)n=Mt(n,le(s)).state;let o=PropertiesService.getUserProperties(),
 c={getProperty:s=>o.getProperty("test:"+s),getProperties:()=>Object.fromEntries(Object.entries(o.getProperties()).filter(([s])=>s.startsWith("test:")).map(([s,u])=>[s.slice(5),u])),
 setProperty:(s,u)=>o.setProperty("test:"+s,u),setProperties:s=>o.setProperties(Object.fromEntries(Object.entries(s).map(([u,l])=>["test:"+u,l])))};W(c,n);let i=at(c);if(i.transactions.
 length!==2||i.inventoryLots[0].quantity!==1||i.transactions[1].total!==2300||i.transactions[1].acquisitionCost!==1e3||i.transactions[1].fee!==100)throw Error("test");return"隔離テスト成功\
- · 購入1件・売却1件・残り1BOX・売上2,300円・利益1,200円。台帳への追加なし。"}function qi(e){var o,c;if(!e||JSON.stringify(e).length>8e3)throw Error("in\
+ · 購入1件・売却1件・残り1BOX・売上2,300円・利益1,200円。台帳への追加なし。"}function Ni(e){var o,c;if(!e||JSON.stringify(e).length>8e3)throw Error("in\
 valid");let{action:t,form:r={},options:n={}}=e;if(t==="preview"){let i=Kr(r.text,st(),r.fromPhoto==="yes");return nt(i,i.multiple?"商品を1つずつ入力してください。":"\
 入力欄をご確認ください。まだ登録していません。")}if(t==="sync"){let i=PropertiesService.getUserProperties(),s=ln(!0);return L(at(i),{view:"calendar"},s)}let a=LockService.
 getUserLock();a.waitLock(1e4);try{let i=PropertiesService.getUserProperties(),s=at(i);if(t==="linkPull")return Or(s,r)?L(W(i,s),{view:"history"},"開封元を記録しました。"):
@@ -962,7 +963,7 @@ Date.now()+324e5).toISOString().slice(0,16).replace("T"," "),checked:c,added:i,r
 "API未有効"],[/insufficient|permission|authorization|scope|access denied/i,"権限"],[/quota|rate limit|too many/i,"回数制限"],[/capacity|too large/i,"容量"],[/decode|byte|base64/i,
 "本文形式"],[/not a function/i,"実行形式"],[/parameter|arguments|invalid/i,"引数"],[/not defined/i,"未定義"],[/trigger/i,"実行数"],[/verify|checksum/i,"保存照合"]].
 find(([i])=>i.test(o))?.[1]||"未分類";return t.setProperty("mailStatus",JSON.stringify({error:!0,stage:n,code:c})),"メールの同期を完了できませんでした。"+n+" ·\
- "+c}finally{r.releaseLock()}}return On(Ni);})();
+ "+c}finally{r.releaseLock()}}return On(qi);})();
 
 function doGet(){return Vault_.home()}
 function vaultRequest(data){return Vault_.request(data)}

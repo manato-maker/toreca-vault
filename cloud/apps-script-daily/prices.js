@@ -243,7 +243,7 @@ export function marketPanel(info,esc){
     (info.paused?'<p>容量のため推移の保存を一時停止中。取引を優先しています。</p>':'')+(info.error?'<p>一部の履歴を読み込めませんでした。</p>':'')+
     '<details><summary>推移グラフを見る</summary><label>表示する商品<select id="trend-item"><option value="-1">総資産 · BOXとシングル</option>'+options+'</select></label>'+
     '<label>期間<select id="trend-range">'+[7,30,90,180,365].map((d,i)=>'<option value="'+d+'" '+(i===1?'selected':'')+'>'+['7日','30日','90日','半年','1年'][i]+'</option>').join('')+'</select></label>'+
-    '<div id="chart"></div><form data-action="target" id="target" hidden><input type="hidden" name="key"><label>目標売却単価（空欄で解除）<input type="number" min="1" max="9999999" name="value"></label><button class="btn">目標を保存</button></form>'+
+    '<div id="chart">グラフを準備中…</div><form data-action="target" id="target" hidden><input type="hidden" name="key"><label>目標売却単価（空欄で解除）<input type="number" min="1" max="9999999" name="value"></label><button class="btn">目標を保存</button></form>'+
     '<p>日本時間の同日分は更新。BOXは当日投稿の有効な通常価格のみ。欠測日は線をつなぎません。資産は最終記録時の参考額で未取得分を除きます。</p>'+
     '<small>履歴 '+info.bytes.toLocaleString('ja-JP')+' B · 最大90,000 B・1年表示。容量が少ない時は古い月から整理します。</small><form data-action="snapshot"><button class="btn">今日の記録を更新</button></form></details>'+
     '<details><summary>売り時の目安 · '+alerts.length+'件</summary>'+(alerts.join('')||'該当なし')+'</details>'+
