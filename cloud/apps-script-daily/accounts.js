@@ -11,7 +11,7 @@ const groups=['BOX','パック','カード','その他'];
 const names=['BOX・未開封品','バラパック','シングル','その他'];
 const groupName=g=>names[groups.indexOf(g)]||'その他';
 const gain=r=>valid(r.gross)&&valid(r.cost)&&(r.fee==null||valid(r.fee))?r.gross-r.cost-(r.fee??0)-(r.extra??0):null;
-function sales(state){
+export function sales(state){
   const tx=state.transactions.filter(t=>t.type==='sale').map(t=>({
     key:'tx-'+t.id,date:t.date,product:t.product,category:t.category,store:t.store,quantity:t.cardCount||t.quantity,
     gross:valid(t.total)?t.total:valid(t.price)?t.price*t.quantity:null,cost:t.acquisitionCost??null,fee:t.fee??null,source:t.receipt?'棚卸前レシート':'現台帳',note:t.breakdown?.map(b=>b.product+' '+b.amountYen+'円').join(' / ')
@@ -94,7 +94,7 @@ export function accounts(state,esc,today){
       '<label>この明細に配分する合計額（円）<input type="number" name="extra" min="0" required value="'+(r.extra??'')+'"></label><p>同じ交通費は一度だけ計上してください。入力済みの追加額は置き換わります。</p><label>根拠・内訳<input required name="note" maxlength="160"></label><button class="btn">追加費用を保存</button></form></details>')+'</article>';
   const download=(rs,y)=>'<button class="btn" data-csv="'+y+'">明細CSVを保存</button><textarea hidden>'+escCSV(csv(rs))+'</textarea>';
   return '<section class="panel finance" id="annual"><h2>売却収支</h2><p>1月〜12月 · 売上から売却分の原価と費用を引いて集計。送料・手数料の空欄は0円で計算し、原価不明分は利益に含めません。旧表示利益は参考値です。照合待ちは集計外です。</p>'+
-    '<details><summary>累計 · '+rows.length+'件</summary>'+parts(rows)+'</details>'+
+    moreReports(state,esc,rows)+'<details><summary>累計 · '+rows.length+'件</summary>'+parts(rows)+'</details>'+
     years.map(y=>{
       const rs=rows.filter(r=>r.date.startsWith(y+'-'));
       return '<details><summary>'+esc(y)+'年 · '+rs.length+'件</summary>'+parts(rs)+(rs.length?download(rs,y)+'<details><summary>売却明細と未確定の内訳</summary>'+rs.map(detail).join('')+'</details>':'')+'</details>';
@@ -141,4 +141,27 @@ export function saleSummary(state){
   return '<section class="panel finance"><h2>累計収支（参照明細込み）</h2>'+
     totals('シングルを除く',rows.filter(r=>r.category!=='カード'))+totals('シングル込み',rows)+
     '<p>送料・手数料の空欄は0円で計算。原価不明分は利益に含めません。年別の内訳・CSVは「履歴」から確認できます。</p></section><h2>現台帳のみ</h2>';
+}
+
+export function moreReports(state,esc,rs){
+  const grouped=(items,fn)=>{
+    const m=new Map();
+    for(const r of items){const k=fn(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r)}
+    return [...m];
+  };
+  const draws=(label,fn)=>'<details><summary>'+label+'</summary>'+grouped(state.lotteries,fn).map(([name,items])=>{
+    const w=items.filter(i=>i.status==='当選').length,d=w+items.filter(i=>i.status==='落選').length;
+    return '<article>'+esc(name||'未登録')+'<br><b>'+(d?(w/d*100).toFixed(1)+'%':'—')+'</b> · 当選 '+w+' / 結果判明 '+d+' · 集計外 '+(items.length-d)+'</article>';
+  }).join('')+'</details>';
+  return '<details><summary>抽選当選率</summary><p>当選・落選が明記された応募のみ。結果不明や購入済みだけの記録は除外します。</p>'+
+    draws('店舗別',r=>r.store)+draws('商品別',r=>r.title||r.product)+draws('応募者別',r=>r.owner)+'</details>'+
+    '<details><summary>シリーズ別・月別の利益</summary>'+
+    grouped(rs,r=>r.date.slice(0,4)).map(([year,items])=>{
+      const closed=items.filter(r=>r.category!=='カード');
+      const groups=grouped(closed,r=>/30th/i.test(r.product)?'30th CELEBRATION':r.product.replace(/(?:シュリンク(?:あり|なし)|テープ付き)[）)]?$/,'').trim());
+      const months=grouped(items,r=>r.date.slice(0,7));
+      return '<details><summary>'+esc(year)+'年の内訳</summary><p>シリーズはシングル除外。30th表記はセットを含み、その他は商品名別です。</p>'+
+        groups.map(([k,v])=>totals(esc(k),v)).join('')+'<h3>月別の純利益</h3>'+
+        months.map(([k,v])=>totals(esc(k)+' シングル込み',v)+totals(esc(k)+' シングル除外',v.filter(r=>r.category!=='カード'))).join('')+'</details>';
+    }).join('')+'</details>';
 }

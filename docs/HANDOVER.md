@@ -386,3 +386,7 @@ An optional ticket now follows a mobile report through holding and receipt, with
 ### 2026-12-18 — Verify handoff release on the existing owner deployment
 
 Version 17 deployed with the original owner-only settings. Preview and live readbacks verified calendar loading, optional ticket input and a negative lookup without altering state. Positive lookup, interruption and replay were tested only in isolated storage. Version 16 is the rollback target. Drive checkpoints are written by a connected assistant during work, not by a background message listener. No legacy queue or Cloud Run change.
+
+### 2026-12-18 — Add bounded buyback trends and portfolio reports
+
+Store compressed monthly user-only history outside the two ledger slots. Reserve space for ledger writes first. Record on price and inventory updates and during the existing 15 JST sync. Add local SVG plots, on-page signals, target prices, route comparison, sales and draw breakdowns and explicit pull links. Verified multi-mail bundle, 400 synthetic days, rollover and failed history writes, plus 55 regressions. No new triggers, scopes or paid APIs. Version 17 still live pending candidate verification. Gaps remain gaps and older snapshots can expire early under capacity pressure.

@@ -1,6 +1,6 @@
 import {saleSummary,pastReceipt,accounts,registerRefs,supplement} from './accounts.js';
 import {confirmVariant,defaultCardGrades,singlePanel,stockCards,cardQuotes} from './singles.js';
-import {updatePrices,pricePanel,opening} from './prices.js';
+import {reserveLedger,captureOpening,linkPull,openings,remember,trends,marketPanel,updatePrices,pricePanel,opening} from './prices.js';
 import {emptyV2,validateState} from '../../v2/core.js';
 import {renderDashboard} from '../src/dashboard-view.js';
 import {applyChatCommand} from '../src/v2-command.js';
@@ -33,7 +33,9 @@ export function save(store,state){
   if(pieces.length>28)throw Error('capacity');
   const slot=store.getProperty(prefix+'head')==='a'?'b':'a';
   const key=prefix+slot;
-  store.setProperties({[key]:JSON.stringify({n:pieces.length,sum:hash(body)}),...Object.fromEntries(pieces.map((p,i)=>[key+i,p]))});
+  const patch={[key]:JSON.stringify({n:pieces.length,sum:hash(body)}),...Object.fromEntries(pieces.map((p,i)=>[key+i,p]))};
+  reserveLedger(store,patch);
+  store.setProperties(patch);
   if(read(store,slot).revision!==state.revision)throw Error('verify');
   store.setProperty(prefix+'head',slot);
   return read(store);
@@ -102,14 +104,15 @@ function page(state,opts={},message=''){
     const extra=state.automation.travel?.['tx-'+t.id]?.value??0;
     return {...t,acquisitionCost:add?.cost??t.acquisitionCost,fee:(add?.fee??t.fee??0)+extra};
   })};
+  const trend=trends(user,state,now);
   const html=renderDashboard(display,state.revision,String(opts.month||''),now,String(opts.type||'all'),'',{
     reporting:true,selectedDate:String(opts.date||'')})
-    .replace('<div class="metrics">',match=>pricePanel(state,esc,now)+singlePanel(state,esc,now)+saleSummary(state)+match)
-    .replace('<section class="panel" id="history">',m=>m+ticketPanel(state)+accounts(state,esc,today()))
+    .replace('<div class="metrics">',match=>pricePanel(state,esc,now)+singlePanel(state,esc,now)+marketPanel(trend,esc)+saleSummary(state)+match)
+    .replace('<section class="panel" id="history">',m=>m+ticketPanel(state)+openings(state,esc,now)+accounts(state,esc,today()))
     .replace('確定売却益','売却益（原価判明分）').replace('件の原価・費用確認済み売却','件の原価判明 · 費用空欄は0円').replaceAll('確定利益 ','純利益 ')
     .replace('STAGING · ','').replace('<main id="top">','<main id="top">'+(TV_MAIL?badge:'')+pendingPanel(state)).replace('Toreca Vault · ステージング','Toreca Vault')
     .replace(/<div class="warning">.*?<\/div>/,'<div class="warning">本人限定 · この台帳の登録分のみ集計しています。過去の参照分を含む年別収支は履歴から確認できます。</div>');
-  return {html,message,view:['inventory','calendar','history'].includes(opts.view)?opts.view:'top',focus:!!opts.date};
+  return {html,trend,message,view:['inventory','calendar','history'].includes(opts.view)?opts.view:'top',focus:!!opts.date};
 }
 
 function report(values={},message=''){
@@ -165,6 +168,16 @@ export function request(input){
   try{
     const store=PropertiesService.getUserProperties();
     const state=read(store);
+    if(action==='linkPull')return linkPull(state,form)?page(save(store,state),{view:'history'},'開封元を記録しました。'):page(state,{view:'history'},'開封元とカードを確認してください。');
+    if(action==='snapshot')return page(state,{},remember(store,state)?'今日の記録を更新しました。':'履歴保存を停止しました。容量をご確認ください。');
+    if(action==='target'){
+      const boxes=trends(store,state).boxes;
+      const v=plainValue(form.value);
+      if(!boxes.some(b=>b.k===form.key)||v&&!/^[1-9]\d{0,6}$/.test(v))return page(state,{},'商品と目標額を確認してください。');
+      const targets=state.automation.priceTargets??={};
+      if(v)targets[form.key]=Number(v);else delete targets[form.key];
+      return page(save(store,state),{},'目標額を更新しました。');
+    }
     if(['variant','pastReceipt','refs','cards','stockCards','supplement'].includes(action)){
       const history=action==='pastReceipt'||action==='refs'||action==='supplement';
       const view=history?{view:'history'}:{};
@@ -176,6 +189,7 @@ export function request(input){
       if(!n)return page(state,view,'追加・変更はありません。');
       state.revision++;
       const result=save(store,state);
+      if(action==='cards'||action==='stockCards'||action==='variant')remember(store,result);
       return page(result,view,(action==='variant'?'版の確認 ':action==='pastReceipt'?'棚卸前の売却 ':action==='cards'?'シングル価格 ':action==='refs'?'参照明細 ':action==='stockCards'?'保有カード ':'収支補足 ')+n+(action==='stockCards'?'枚':'件')+'を保存しました。');
     }
     if(action==='opening'||action==='prices'){
@@ -186,6 +200,8 @@ export function request(input){
       if(!n)return page(state,{},'追加・変更はありません。');
       const result=save(store,state);
       if(JSON.stringify(result.marketQuotes)!==JSON.stringify(state.marketQuotes)||JSON.stringify(result.inventoryLots)!==JSON.stringify(state.inventoryLots))throw Error('verify');
+      const recorded=remember(store,result);
+      if(!recorded)return page(result,{},'更新済みです。推移履歴の保存のみ失敗しました。');
       return page(result,{},isPrice?'買取価格 '+n+'件を反映しました。':'現在庫 '+n+'点を登録しました。購入・売却履歴には加えていません。');
     }
     if(TV_MAIL && action==='checkedAll'){
@@ -263,6 +279,7 @@ export function request(input){
         tx.assessment=grade==='良品'?'美品':grade;
         tx.breakdown=[{product:'買取査定 '+tx.assessment,amountYen:tx.total}];
       }
+      captureOpening(state,plan.state,tx);
       tx.reportDigest=digest;
       if(ticket)tx.ticket=ticket;
       if(target){
@@ -279,6 +296,7 @@ export function request(input){
     }
     const saved=save(store,plan.state);
     if(saved.transactions.filter(t=>t.requestId===command.requestId).length!==1)throw Error('receipt');
+    remember(store,saved);
     return page(saved,{view:'history'},'履歴への反映を1件確認しました。');
   }finally{lock.releaseLock()}
 }
@@ -297,6 +315,7 @@ function sync(install=false){
     const result=checked?save(store,state):read(store);
     if(result.revision!==state.revision||result.transactions.length!==initial.transactions.length||
       result.inventoryLots.length!==initial.inventoryLots.length)throw Error('verify');
+    if(new Date(Date.now()+32400000).getUTCHours()===15)remember(store,result);
     if(install){
       stage='定期設定';
       if(ensureTrigger()!==1)throw Error('trigger');

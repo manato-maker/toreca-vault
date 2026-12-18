@@ -279,3 +279,61 @@ run('dismiss',{},{id:gradeRead().automation.pending[0].id});
 assert.match(run('submit',{...form,ticket:reviewTicket}).message,/除外済み/);
 assert.equal(gradeRead().transactions.length,3);
 console.log('PASS cross-thread handoff ID, pending receipt, interruption, read-only lookup and duplicate guards');
+const s18=gradeRead(),tx18=s18.transactions.length;
+assert.match(run('snapshot').message,/更新しました/);
+const view18=run('view'),key18=view18.trend.boxes[0].k;
+assert.match(view18.html,/推移グラフを見る/);
+assert.match(view18.html,/分割売却/);
+assert.match(run('target',{key:'unknown',value:'999'}).message,/確認してください/);
+assert.equal(run('target',{key:key18,value:'1350'}).trend.targets[key18],1350);
+assert.equal(gradeRead().transactions.length,tx18);
+assert.match(run('submit',{...form,kind:'開封',quantity:'1',separate:'op'}).message,/1件/);
+const op18=gradeRead().transactions.at(-1).id;
+assert.match(run('submit',gradeBuy).message,/1件/);
+const link18={lot:gradeRead().inventoryLots.at(-1).id,opening:op18};
+assert.match(run('linkPull',link18).message,/記録しました/);
+assert.match(run('submit',gradeSale).html,/売却 600円 · 残存評価 0円/);
+assert.equal(gradeRead().transactions.at(-1).pulls[0].id,op18);
+console.log('PASS price targets, linked opening and sale without extra transaction');
+
+{
+const {remember,trends,reserveLedger}=await import('./prices.js');
+globalThis.Utilities=env.Utilities;
+const data={},store={getProperties:()=>({...data}),setProperty:(k,v)=>data[k]=v,getProperty:k=>data[k],deleteProperty:k=>delete data[k]};
+const inventoryLots=Array.from({length:10},(_,i)=>({id:'lot'+i,product:'架空の商品セット'+i,category:'BOX',condition:'あり',unitCost:i?1500:null,quantity:1}));
+let state={inventoryLots,transactions:[],marketQuotes:[],automation:{}},seed=1,now;
+for(let d=0;d<400;d++){
+ now=new Date(Date.UTC(2025,10,14+d,4));
+ state.marketQuotes=inventoryLots.flatMap(l=>['買取ミミ','アリウム','AMTAF'].map((sourceStore,i)=>({sourceStore,product:l.product,unit:'box',category:'BOX',condition:'あり',status:'verified',price:1000+((seed=seed*16807%2147483647)%1500)*10,postUrl:'https://x.com/'+['mimi_kaitori','cardshop_allium','AMTAF_SHOP'][i]+'/status/1234567890123456789',postedAt:now.toISOString().slice(0,10)+'T13:00:00+09:00'})));
+ if(d===370)state.marketQuotes=[];
+ assert.ok(remember(store,state,now),d+' capacity');
+}
+let t=trends(store,state,now);
+assert.equal(Object.keys(t.days).length,365);
+assert.equal(Object.keys(data).length,13);
+assert.equal(Object.values(t.days).filter(v=>Object.keys(v[1]).length===0).length,1);
+assert.equal(t.assets[2],null);
+assert.equal(t.assets[3],null);
+assert.equal(t.bytes<=90000,true);
+assert.equal(t.boxes[0].prices.every(Boolean),true);
+const first=t.boxes[0].k;
+state.marketQuotes[0].price=1200;
+assert.ok(remember(store,state,now));
+t=trends(store,state,now);
+assert.equal(t.days[t.date][1][first][0],1200);
+state.marketQuotes[0].quoteType='pickup_limited';
+assert.ok(remember(store,state,now));
+assert.equal(trends(store,state,now).days[t.date][1][first][0],null);
+assert.equal(remember({...store,setProperty(){throw Error('quota')}},{...state,marketQuotes:[]},now),false);
+const preserved=JSON.stringify(state);
+data['vault3:a']='a'.repeat(213000);
+data['vault3:b']='b'.repeat(213000);
+reserveLedger(store,{});
+assert.ok(Object.keys(data).filter(k=>k.startsWith('tv-trend:')).length<13);
+assert.equal(data['vault3:a'].length,213000);
+assert.equal(data['vault3:b'].length,213000);
+assert.equal(JSON.stringify(state),preserved);
+console.log('PASS 400 days of historical prices, rollover and quota protection',t.bytes,'bytes',JSON.stringify(t).length,'chars',t.date);
+
+delete globalThis.Utilities;
+}
