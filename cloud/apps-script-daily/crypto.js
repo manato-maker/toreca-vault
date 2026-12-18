@@ -1,0 +1,1 @@
+export function createHash(a){if(a!=='sha256') throw Error();return {update:t=>({digest:()=>Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,t,Utilities.Charset.UTF_8).map(b=>(b&255).toString(16).padStart(2,'0')).join('')})}}
