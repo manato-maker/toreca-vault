@@ -1,6 +1,6 @@
 import {saleSummary,pastReceipt,accounts,registerRefs,supplement} from './accounts.js';
 import {confirmVariant,defaultCardGrades,singlePanel,stockCards,cardQuotes} from './singles.js';
-import {reserveLedger,captureOpening,linkPull,openings,remember,trends,marketPanel,updatePrices,pricePanel,opening} from './prices.js';
+import {startHistory,reserveLedger,captureOpening,linkPull,openings,remember,trends,marketPanel,updatePrices,pricePanel,opening} from './prices.js';
 import {emptyV2,validateState} from '../../v2/core.js';
 import {renderDashboard} from '../src/dashboard-view.js';
 import {applyChatCommand} from '../src/v2-command.js';
@@ -169,7 +169,7 @@ export function request(input){
     const store=PropertiesService.getUserProperties();
     const state=read(store);
     if(action==='linkPull')return linkPull(state,form)?page(save(store,state),{view:'history'},'開封元を記録しました。'):page(state,{view:'history'},'開封元とカードを確認してください。');
-    if(action==='snapshot')return page(state,{},remember(store,state)?'今日の記録を更新しました。':'履歴保存を停止しました。容量をご確認ください。');
+    if(action==='snapshot')return page(state,{},startHistory(store,state)?'今日の記録を更新しました。':'履歴保存を停止しました。容量をご確認ください。');
     if(action==='target'){
       const boxes=trends(store,state).boxes;
       const v=plainValue(form.value);

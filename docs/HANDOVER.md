@@ -390,3 +390,7 @@ Version 17 deployed with the original owner-only settings. Preview and live read
 ### 2026-12-18 — Add bounded buyback trends and portfolio reports
 
 Store compressed monthly user-only history outside the two ledger slots. Reserve space for ledger writes first. Record on price and inventory updates and during the existing 15 JST sync. Add local SVG plots, on-page signals, target prices, route comparison, sales and draw breakdowns and explicit pull links. Verified multi-mail bundle, 400 synthetic days, rollover and failed history writes, plus 55 regressions. No new triggers, scopes or paid APIs. Version 17 still live pending candidate verification. Gaps remain gaps and older snapshots can expire early under capacity pressure.
+
+### 2026-12-18 — Keep previous day posted quotes separate from current assets
+
+Manual snapshot can initialize yesterday from retained eligible dated quotes only, without inventing a past asset amount. Chart cursor selects the most recent recorded product day. Tested repeat initialization, absent prices and expiry in the local bundle. Owner version 17 unchanged pending candidate verification.

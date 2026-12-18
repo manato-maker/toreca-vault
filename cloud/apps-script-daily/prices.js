@@ -162,7 +162,7 @@ export function reserveLedger(store,patch){
     store.deleteProperty(k);
   }
 }
-export function remember(store,state,now=new Date()){
+export function remember(store,state,now=new Date(),pricesOnly=false){
   try{
     const date=iso(now),k=trendPrefix+date.slice(0,7);
     const props=store.getProperties();
@@ -173,7 +173,8 @@ export function remember(store,state,now=new Date()){
       if(b.daily.some(Boolean))rows[b.k]=b.daily;
       else delete rows[b.k];
     }
-    data[date]=[s.assets,rows];
+    if(pricesOnly&&(!Object.keys(rows).length||data[date]))return true;
+    data[date]=[pricesOnly?null:s.assets,rows];
     const v=encodeMonth(data);
     if(v===props[k])return true;
     const retained=months.slice(-12).reduce((n,k)=>n+props[k].length,0);
@@ -185,6 +186,13 @@ export function remember(store,state,now=new Date()){
     if(props.trendPaused)store.deleteProperty('trendPaused');
     return store.getProperty(k)===v;
   }catch{return false}
+}
+// Reconstruct only a retained posting, never a prior portfolio or a missing day.
+export function startHistory(store,state,now=new Date()){
+  const yesterday=new Date(iso(new Date(+now-dayMs))+'T23:59:59+09:00');
+  const previous={...state,marketQuotes:state.marketQuotes.filter(q=>managed(q)&&q.postedAt?.slice(0,10)===iso(yesterday))};
+  const older=remember(store,previous,yesterday,true);
+  return remember(store,state,now)&&older;
 }
 export function trends(store,state,now=new Date()){
   const days={},date=iso(now),start=iso(new Date(+now-364*dayMs));
@@ -231,7 +239,7 @@ export function marketPanel(info,esc){
     return '<details><summary>'+name+' · '+(count?yen(sum):'未算定')+'（'+count+'/'+n+'点）</summary>'+
       '<label>交通費等の試算（円）<input type="number" min="0" step="1" data-sum="'+sum+'" placeholder="0"></label><output></output>'+plan+'</details>';
   };
-  return '<section class="panel finance" id="trends"><h2>相場と資産の推移</h2><p>'+Object.keys(days).length+'日分の記録 · 売り時の目安 '+alerts.length+'件</p>'+
+  return '<section class="panel finance" id="trends"><h2>相場と資産の推移</h2><p>'+Object.keys(days).length+'日分の記録（価格のみの日を含む） · 売り時の目安 '+alerts.length+'件</p>'+
     (info.paused?'<p>容量のため推移の保存を一時停止中。取引を優先しています。</p>':'')+(info.error?'<p>一部の履歴を読み込めませんでした。</p>':'')+
     '<details><summary>推移グラフを見る</summary><label>表示する商品<select id="trend-item"><option value="-1">総資産 · BOXとシングル</option>'+options+'</select></label>'+
     '<label>期間<select id="trend-range">'+[7,30,90,180,365].map((d,i)=>'<option value="'+d+'" '+(i===1?'selected':'')+'>'+['7日','30日','90日','半年','1年'][i]+'</option>').join('')+'</select></label>'+

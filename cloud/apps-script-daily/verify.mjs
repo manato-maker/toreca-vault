@@ -297,14 +297,14 @@ assert.equal(gradeRead().transactions.at(-1).pulls[0].id,op18);
 console.log('PASS price targets, linked opening and sale without extra transaction');
 
 {
-const {remember,trends,reserveLedger}=await import('./prices.js');
+const {remember,trends,reserveLedger,startHistory}=await import('./prices.js');
 globalThis.Utilities=env.Utilities;
 const data={},store={getProperties:()=>({...data}),setProperty:(k,v)=>data[k]=v,getProperty:k=>data[k],deleteProperty:k=>delete data[k]};
 const inventoryLots=Array.from({length:10},(_,i)=>({id:'lot'+i,product:'架空の商品セット'+i,category:'BOX',condition:'あり',unitCost:i?1500:null,quantity:1}));
 let state={inventoryLots,transactions:[],marketQuotes:[],automation:{}},seed=1,now;
 for(let d=0;d<400;d++){
  now=new Date(Date.UTC(2025,10,14+d,4));
- state.marketQuotes=inventoryLots.flatMap(l=>['買取ミミ','アリウム','AMTAF'].map((sourceStore,i)=>({sourceStore,product:l.product,unit:'box',category:'BOX',condition:'あり',status:'verified',price:1000+((seed=seed*16807%2147483647)%1500)*10,postUrl:'https://x.com/'+['mimi_kaitori','cardshop_allium','AMTAF_SHOP'][i]+'/status/1234567890123456789',postedAt:now.toISOString().slice(0,10)+'T13:00:00+09:00'})));
+ state.marketQuotes=inventoryLots.flatMap(l=>['買取ミミ','アリウム','AMTAF'].map((sourceStore,i)=>({sourceStore,origin:'daily-box',product:l.product,unit:'box',category:'BOX',condition:'あり',status:'verified',price:1000+((seed=seed*16807%2147483647)%1500)*10,postUrl:'https://x.com/'+['mimi_kaitori','cardshop_allium','AMTAF_SHOP'][i]+'/status/1234567890123456789',postedAt:now.toISOString().slice(0,10)+'T13:00:00+09:00'})));
  if(d===370)state.marketQuotes=[];
  assert.ok(remember(store,state,now),d+' capacity');
 }
@@ -325,6 +325,15 @@ state.marketQuotes[0].quoteType='pickup_limited';
 assert.ok(remember(store,state,now));
 assert.equal(trends(store,state,now).days[t.date][1][first][0],null);
 assert.equal(remember({...store,setProperty(){throw Error('quota')}},{...state,marketQuotes:[]},now),false);
+const seedData={},seedStore={getProperties:()=>({...seedData}),setProperty:(k,v)=>seedData[k]=v,getProperty:k=>seedData[k]};
+const tomorrow=new Date(+now+86400000+3600000);
+assert.ok(startHistory(seedStore,state,tomorrow));
+assert.ok(startHistory(seedStore,state,tomorrow));
+const seeded=trends(seedStore,state,tomorrow);
+assert.equal(Object.keys(seeded.days).length,2);
+assert.equal(seeded.days[t.date][0],null);
+assert.equal(seeded.days[seeded.date][0][0],null);
+assert.ok(seeded.days[t.date][1][first][1]>0);
 const preserved=JSON.stringify(state);
 data['vault3:a']='a'.repeat(213000);
 data['vault3:b']='b'.repeat(213000);

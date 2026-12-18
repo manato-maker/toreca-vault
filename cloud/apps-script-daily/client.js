@@ -177,6 +177,10 @@ function plot(info){
       const i=+slider.value,a=info.days[dates[i]]?.[0];
       detail.innerHTML='<b>'+dates[i]+(!b&&a?' · '+a[5]+'/'+a[6]+'点':'')+'</b><br>'+names.map((n,j)=>'<span style="color:'+colors[j]+'">● </span>'+n+'　'+money(rows[i][j])).join('<br>');
     };
+    if(b){
+      const i=rows.map(r=>r.slice(0,3).some(Number.isFinite)).lastIndexOf(true);
+      if(i>=0)slider.value=i;
+    }
     slider.oninput();
     const values=rows.flatMap(r=>b?r.slice(0,3):[r[5]]).filter(Number.isFinite);
     const best=r=>b?Math.max(...(r||[]).slice(0,3))||null:r?.[5];
