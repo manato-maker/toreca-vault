@@ -398,3 +398,7 @@ Manual snapshot can initialize yesterday from retained eligible dated quotes onl
 ### 2026-12-18 — Transport nested chart series as a JSON string
 
 Candidate exposed the selector but failed to draw the empty series in Apps Script. Explicitly encode data, render a failure notice and test the empty chart in a local DOM. Bundle tests passed. Preview must be rechecked before changing deployment 17.
+
+### 2026-12-18 — Verify owner release 18 and first history readback
+
+Version 18 is live on the same owner-only deployment. Rollback target is 17. A fresh tab rendered the chart, dates, series totals and calendar. Initial snapshot and reload preserved the existing ledger and separated prior dated offers from current values. An existing tab may need reopening. Automatic collection is pending its first scheduled run. Alerts are in-app only. Historical opening links cannot be inferred. No external API, scope or new recurring job was added.
